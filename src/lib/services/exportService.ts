@@ -11,6 +11,7 @@ import type { CustomLutRecord } from './customLutService';
 import { hasActiveCropGeometry, renderGeometryToCanvas } from '../utils/cropGeometry';
 
 export type ExportFormat = 'jpeg' | 'png' | 'webp';
+export type WebExportDestination = 'share' | 'download';
 
 export function getExportMimeType(format: ExportFormat = 'jpeg'): string {
   if (format === 'png') return 'image/png';
@@ -184,6 +185,62 @@ export class ExportService {
       }
     }
     return false;
+  }
+
+  /**
+   * Check whether the current browser supports sharing image files via Web Share API
+   * (used on mobile Safari / Chrome to save directly to Photos / Gallery).
+   */
+  public static canShareFiles(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const nav = navigator as Navigator & {
+      share?: (data: ShareData) => Promise<void>;
+      canShare?: (data: ShareData) => boolean;
+    };
+    if (typeof nav.share !== 'function' || typeof nav.canShare !== 'function') {
+      return false;
+    }
+    try {
+      const probe = new File([new Uint8Array([0])], 'probe.jpg', { type: 'image/jpeg' });
+      return nav.canShare({ files: [probe] });
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Invoke native mobile/browser Share Sheet with exported image files.
+   */
+  public static async shareExportedFiles(
+    files: File[],
+    title?: string,
+  ): Promise<{ success: boolean; cancelled?: boolean; error?: string }> {
+    if (files.length === 0) {
+      return { success: false, error: 'No files to share' };
+    }
+    const nav = typeof navigator !== 'undefined'
+      ? (navigator as Navigator & {
+          share?: (data: ShareData) => Promise<void>;
+          canShare?: (data: ShareData) => boolean;
+        })
+      : null;
+    if (!nav || typeof nav.share !== 'function') {
+      return { success: false, error: 'Web Share API not supported' };
+    }
+    try {
+      const shareData: ShareData = { files };
+      if (title) shareData.title = title;
+      if (typeof nav.canShare === 'function' && !nav.canShare(shareData)) {
+        return { success: false, error: 'Selected files cannot be shared on this device' };
+      }
+      await nav.share(shareData);
+      return { success: true };
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        return { success: false, cancelled: true };
+      }
+      return { success: false, error: String(err) };
+    }
   }
 
   /**

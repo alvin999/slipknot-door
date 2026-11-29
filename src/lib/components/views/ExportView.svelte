@@ -5,6 +5,7 @@
     ExportService,
     getExportExtension,
     type ExportFormat,
+    type WebExportDestination,
   } from "$lib/services/exportService";
   import { KeyVaultService } from "$lib/services/keyVaultService";
   import { exportState } from "$lib/stores/exportState.svelte";
@@ -51,6 +52,7 @@
     maxLongEdge: number | null;
     colorSpace: "sRGB" | "DisplayP3";
     preserveExif: boolean;
+    webDestination?: WebExportDestination;
   }
 
   interface Props {
@@ -189,6 +191,10 @@
   const STORAGE_KEY_CUSTOM_EDGE = "slipknot_export_custom_edge";
   const STORAGE_KEY_COLOR_SPACE = "slipknot_export_color_space";
   const STORAGE_KEY_PRESERVE_EXIF = "slipknot_export_preserve_exif";
+  const STORAGE_KEY_WEB_DEST = "slipknot_export_web_destination";
+
+  const isTauriEnv = ExportService.isTauri();
+  let canWebShare = $state<boolean>(false);
 
   const getStored = (key: string): string | null =>
     typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
@@ -219,6 +225,10 @@
   let customLongEdge = $state<number>(initialCustomEdge);
   let preserveExif = $state<boolean>(initialPreserveExif);
   let colorSpace = $state<"sRGB" | "DisplayP3">(initialColorSpace);
+  const storedWebDest = getStored(STORAGE_KEY_WEB_DEST);
+  let webDestination = $state<WebExportDestination>(
+    storedWebDest === "download" ? "download" : "share",
+  );
 
   let effectiveMaxLongEdge = $derived<number | null>(
     sizePreset === "original"
@@ -316,6 +326,7 @@
       localStorage.setItem(STORAGE_KEY_CUSTOM_EDGE, String(customLongEdge));
       localStorage.setItem(STORAGE_KEY_COLOR_SPACE, colorSpace);
       localStorage.setItem(STORAGE_KEY_PRESERVE_EXIF, String(preserveExif));
+      localStorage.setItem(STORAGE_KEY_WEB_DEST, webDestination);
     }
   }
 
@@ -334,6 +345,12 @@
 
   onMount(() => {
     checkAiKeyStatus();
+    if (!isTauriEnv) {
+      canWebShare = ExportService.canShareFiles();
+      if (!canWebShare && webDestination === "share") {
+        webDestination = "download";
+      }
+    }
   });
 
   async function handlePickTargetFolder() {
@@ -477,6 +494,21 @@
     await ExportService.openExportDirectory(fullPath);
   }
 
+  async function handleOpenShareSheet() {
+    const files = exportState.pendingShareFiles;
+    if (files.length === 0) return;
+    const res = await ExportService.shareExportedFiles(files);
+    if (res.success) {
+      const count = files.length;
+      exportState.clearPendingShareFiles();
+      exportState.showNotice(t("export.shareCompleted", { count }), 4000);
+    } else if (res.cancelled) {
+      exportState.showNotice(t("export.shareCancelled"), 5000);
+    } else {
+      exportState.showNotice(t("export.shareFailed"), 5000);
+    }
+  }
+
   function handleTriggerExportWithCopy() {
     if (userSocialPrompt && !aiSocialCaption) {
       handleGenerateSocialCopy();
@@ -491,6 +523,7 @@
       maxLongEdge: effectiveMaxLongEdge,
       colorSpace,
       preserveExif,
+      webDestination: isTauriEnv ? undefined : webDestination,
     });
   }
 </script>
@@ -1214,20 +1247,80 @@
           </section>
         </div>
 
-        <!-- 右欄：STEP 3 儲存位置與資料夾整理 -->
+        <!-- 右欄：STEP 3 儲存位置與資料夾整理（桌面版） / 輸出方式（手機與 Web 版） -->
         <div class="column-right">
           <section class="export-step-card hairline-all">
             <div class="step-card-header font-mono">
               <div class="step-title-wrap">
                 <span class="step-num-badge">03</span>
                 <div>
-                  <h3 class="step-title font-headline">{t("export.step3Title")}</h3>
-                  <p class="step-sub">{t("export.step3Sub")}</p>
+                  <h3 class="step-title font-headline">
+                    {isTauriEnv ? t("export.step3Title") : t("export.step3WebTitle")}
+                  </h3>
+                  <p class="step-sub">
+                    {isTauriEnv ? t("export.step3Sub") : t("export.step3WebSub")}
+                  </p>
                 </div>
               </div>
             </div>
 
-            <div class="setting-item font-mono">
+            {#if !isTauriEnv}
+              <div class="web-dest-options font-mono">
+                <button
+                  type="button"
+                  class="web-dest-card hairline-all"
+                  class:active={webDestination === "share"}
+                  disabled={!canWebShare}
+                  onclick={() => {
+                    webDestination = "share";
+                    saveSettings();
+                  }}
+                >
+                  <div class="web-dest-head">
+                    <span class="material-symbols-outlined icon amber"
+                      >ios_share</span
+                    >
+                    <span class="web-dest-title"
+                      >{t("export.webDestShareTitle")}</span
+                    >
+                    {#if webDestination === "share" && canWebShare}
+                      <span class="material-symbols-outlined check-mark"
+                        >check_circle</span
+                      >
+                    {/if}
+                  </div>
+                  <p class="web-dest-desc">
+                    {canWebShare
+                      ? t("export.webDestShareDesc")
+                      : t("export.webDestShareUnsupported")}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  class="web-dest-card hairline-all"
+                  class:active={webDestination === "download"}
+                  onclick={() => {
+                    webDestination = "download";
+                    saveSettings();
+                  }}
+                >
+                  <div class="web-dest-head">
+                    <span class="material-symbols-outlined icon">download</span>
+                    <span class="web-dest-title"
+                      >{t("export.webDestDownloadTitle")}</span
+                    >
+                    {#if webDestination === "download"}
+                      <span class="material-symbols-outlined check-mark"
+                        >check_circle</span
+                      >
+                    {/if}
+                  </div>
+                  <p class="web-dest-desc">{t("export.webDestDownloadDesc")}</p>
+                </button>
+              </div>
+            {:else}
+              <div class="setting-item font-mono">
               <span class="setting-label">{t("export.destFolderLabel")}</span>
               <div class="dest-input-row">
                 <input
@@ -1412,6 +1505,7 @@
                 {/if}
               </div>
             </div>
+            {/if}
           </section>
         </div>
       </div>
@@ -1434,10 +1528,22 @@
       </div>
       <div
         class="summary-path truncate"
-        title={resolvedPreviewPath || targetDirectory}
+        title={isTauriEnv
+          ? resolvedPreviewPath || targetDirectory
+          : webDestination === "share"
+            ? t("export.webDestSummaryShare")
+            : t("export.webDestSummaryDownload")}
       >
         <span class="path-label">{t("export.saveToLabel")}</span>
-        <span class="path-val">{resolvedPreviewPath || targetDirectory}</span>
+        <span class="path-val">
+          {#if isTauriEnv}
+            {resolvedPreviewPath || targetDirectory}
+          {:else if webDestination === "share"}
+            {t("export.webDestSummaryShare")}
+          {:else}
+            {t("export.webDestSummaryDownload")}
+          {/if}
+        </span>
       </div>
     </div>
 
@@ -1457,7 +1563,24 @@
           <span class="notice-text font-mono">{exportNotice}</span>
         {/if}
 
-        {#if exportState.lastExportedDir}
+        {#if !isTauriEnv && exportState.pendingShareFiles.length > 0}
+          <button
+            type="button"
+            class="archival-btn-secondary share-photos-btn"
+            onclick={handleOpenShareSheet}
+          >
+            <span class="material-symbols-outlined" style="font-size: 16px;"
+              >ios_share</span
+            >
+            <span
+              >{t("export.saveToPhotosBtn", {
+                count: exportState.pendingShareFiles.length,
+              })}</span
+            >
+          </button>
+        {/if}
+
+        {#if isTauriEnv && exportState.lastExportedDir}
           <button
             type="button"
             class="archival-btn-secondary icon-only"
@@ -1478,13 +1601,19 @@
           disabled={finalExportPhotos.length === 0}
         >
           <span class="material-symbols-outlined" style="font-size: 18px;"
-            >download</span
+            >{!isTauriEnv && webDestination === "share"
+              ? "ios_share"
+              : "download"}</span
           >
           <span>
             {#if effectivePhotos.length === 0}
               {t("export.noPhotosInScope")}
             {:else if finalExportPhotos.length === 0}
               {t("export.allExcludedWarning")}
+            {:else if !isTauriEnv && webDestination === "share"}
+              {t("export.startExportToPhotos", {
+                count: finalExportPhotos.length,
+              })}
             {:else}
               {t("export.startExport", { count: finalExportPhotos.length })}
             {/if}
@@ -2595,6 +2724,73 @@
     padding: 10px 24px;
     font-size: 12px;
     font-weight: 600;
+  }
+
+  .web-dest-options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .web-dest-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-panel);
+    color: var(--parchment-light);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color 0.16s ease,
+      background-color 0.16s ease,
+      opacity 0.16s ease;
+  }
+
+  .web-dest-card:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background-color: var(--surface-elevated);
+  }
+
+  .web-dest-card.active {
+    border-color: var(--amber-highlight);
+    background-color: rgba(212, 163, 115, 0.08);
+  }
+
+  .web-dest-card:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+
+  .web-dest-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .web-dest-head .icon {
+    font-size: 17px;
+  }
+
+  .web-dest-head .check-mark {
+    margin-left: auto;
+    font-size: 16px;
+    color: var(--amber-highlight);
+  }
+
+  .web-dest-desc {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--parchment-muted);
+  }
+
+  .share-photos-btn {
+    border-color: var(--amber-highlight);
+    color: var(--amber-highlight);
   }
 
   .truncate {

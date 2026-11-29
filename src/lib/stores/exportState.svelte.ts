@@ -7,7 +7,9 @@
 import {
   ExportService,
   getExportExtension,
+  getExportMimeType,
   type ExportFormat,
+  type WebExportDestination,
 } from "$lib/services/exportService";
 import type { DirectoryPlanResult } from "$lib/services/ai/types";
 import { darkroomState } from "$lib/stores/darkroomState.svelte";
@@ -28,6 +30,7 @@ export interface BatchExportOptions {
   maxLongEdge?: number | null;
   colorSpace?: "sRGB" | "DisplayP3";
   preserveExif?: boolean;
+  webDestination?: WebExportDestination;
 }
 
 export class ExportPipelineStore {
@@ -36,7 +39,12 @@ export class ExportPipelineStore {
   isExporting = $state<boolean>(false);
   exportNotice = $state<string>("");
   lastExportedDir = $state<string>("");
+  pendingShareFiles = $state<File[]>([]);
   private noticeTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  clearPendingShareFiles(): void {
+    this.pendingShareFiles = [];
+  }
 
   private clearNoticeTimer(): void {
     if (this.noticeTimeoutId !== null) {
@@ -231,9 +239,15 @@ export class ExportPipelineStore {
     }
 
     this.clearNoticeTimer();
+    this.pendingShareFiles = [];
     this.isExporting = true;
     this.exportProgress = 5;
     this.exportNotice = `準備匯出 ${listToExport.length} 張相片...`;
+
+    const isWebShareMode =
+      !ExportService.isTauri() && options?.webDestination === "share";
+    const collectedShareFiles: File[] = [];
+    const exportMimeType = getExportMimeType(exportFormat);
 
     let lastSavedPath = "";
 
@@ -269,19 +283,25 @@ export class ExportPipelineStore {
         });
 
         if (blobToSave) {
-          const saveResult = await ExportService.saveExportedPhoto({
-            targetDir,
-            subDir: actualSubDir,
-            filename,
-            blob: blobToSave,
-          });
-          if (saveResult.savedPath) {
-            lastSavedPath = saveResult.savedPath;
+          if (isWebShareMode) {
+            collectedShareFiles.push(
+              new File([blobToSave], filename, { type: exportMimeType }),
+            );
+          } else {
+            const saveResult = await ExportService.saveExportedPhoto({
+              targetDir,
+              subDir: actualSubDir,
+              filename,
+              blob: blobToSave,
+            });
+            if (saveResult.savedPath) {
+              lastSavedPath = saveResult.savedPath;
+            }
           }
         }
 
-        // 原始 RAW 備份處理
-        if (options?.backupRawFiles && p.fileHandle) {
+        // 原始 RAW 備份處理（僅在檔案系統 / 下載模式執行）
+        if (!isWebShareMode && options?.backupRawFiles && p.fileHandle) {
           try {
             const rawFile: File =
               typeof (p.fileHandle as any).getFile === "function"
@@ -306,13 +326,38 @@ export class ExportPipelineStore {
       }
 
       this.exportProgress = 100;
-      this.lastExportedDir = dateSubDir
-        ? `${targetDir}/${dateSubDir}`
-        : targetDir;
-      const planNotice = directoryPlan
-        ? `（已自動分類為 ${directoryPlan.folders.length} 個資料夾）`
-        : "";
-      this.exportNotice = `已完成匯出 ${listToExport.length} 張相片${planNotice} 至 ${lastSavedPath || targetDir}`;
+      if (isWebShareMode) {
+        this.pendingShareFiles = collectedShareFiles;
+        this.lastExportedDir = "";
+        if (collectedShareFiles.length > 0) {
+          const shareRes = await ExportService.shareExportedFiles(
+            collectedShareFiles,
+          );
+          if (shareRes.success) {
+            this.pendingShareFiles = [];
+            this.exportNotice = `已透過系統分享匯出 ${collectedShareFiles.length} 張相片`;
+          } else if (shareRes.cancelled) {
+            this.exportNotice = `已完成算圖 ${collectedShareFiles.length} 張，可隨時點擊下方「存入相簿」再次開啟分享面板`;
+          } else {
+            // 若因算圖耗時過長導致瀏覽器攔截自動彈窗，保留檔案讓使用者一鍵觸發
+            this.exportNotice = `已完成算圖 ${collectedShareFiles.length} 張，請點擊下方「存入相簿 / 分享」完成儲存`;
+          }
+        } else {
+          this.exportNotice = "沒有可匯出的相片";
+        }
+      } else {
+        this.lastExportedDir = ExportService.isTauri()
+          ? dateSubDir
+            ? `${targetDir}/${dateSubDir}`
+            : targetDir
+          : "";
+        const planNotice = directoryPlan
+          ? `（已自動分類為 ${directoryPlan.folders.length} 個資料夾）`
+          : "";
+        this.exportNotice = ExportService.isTauri()
+          ? `已完成匯出 ${listToExport.length} 張相片${planNotice} 至 ${lastSavedPath || targetDir}`
+          : `已完成下載 ${listToExport.length} 張相片`;
+      }
     } catch {
       this.exportNotice = "匯出發生錯誤";
     } finally {
