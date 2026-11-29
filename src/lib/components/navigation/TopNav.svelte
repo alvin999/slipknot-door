@@ -4,7 +4,13 @@
     type CameraMountInfo,
     type RecentDirectoryEntry,
   } from "$lib/services/ingestionService";
-  import { i18nStore, LOCALE_LABELS, LOCALE_SHORT_LABELS, SUPPORTED_LOCALES, t } from "$lib/i18n";
+  import {
+    i18nStore,
+    LOCALE_LABELS,
+    LOCALE_SHORT_LABELS,
+    SUPPORTED_LOCALES,
+    t,
+  } from "$lib/i18n";
 
   type ModuleTab = "catalog" | "retouch" | "profiles" | "export" | "devices";
 
@@ -27,6 +33,8 @@
     onAppendGallery?: () => void;
     onSelectRecentDirectory?: (path: string) => void;
     onLoadCameraMount?: (mount: CameraMountInfo) => void;
+    onAppendCameraMount?: (mount: CameraMountInfo) => void;
+    onRefreshMounts?: () => void;
     onGoToCatalog: () => void;
     onGoToRetouch: () => void;
     onGoToExport: () => void;
@@ -56,6 +64,8 @@
     onAppendGallery,
     onSelectRecentDirectory,
     onLoadCameraMount,
+    onAppendCameraMount,
+    onRefreshMounts,
     onGoToCatalog,
     onGoToRetouch,
     onGoToExport,
@@ -290,32 +300,76 @@
           {/if}
         </div>
 
+        <div class="dir-menu-divider"></div>
+        <div
+          class="dir-menu-label"
+          style="display:flex;align-items:center;justify-content:space-between;"
+        >
+          <span>{t("nav.cameraSection")}</span>
+          {#if onRefreshMounts}
+            <button
+              type="button"
+              class="dir-menu-rescan-btn"
+              onclick={(e) => {
+                e.stopPropagation();
+                onRefreshMounts();
+              }}
+              disabled={isScanningMounts}
+              title="重新偵測相機"
+            >
+              <span
+                class="material-symbols-outlined"
+                class:spin={isScanningMounts}
+                style="font-size:13px;">sync</span
+              >
+              <span>{isScanningMounts ? "掃描中..." : "重新偵測"}</span>
+            </button>
+          {/if}
+        </div>
         {#if cameraMounts.length > 0}
-          <div class="dir-menu-divider"></div>
-          <div class="dir-menu-label">{t("nav.cameraSection")}</div>
           <div class="dir-menu-section">
             {#each cameraMounts as mount}
-              <button
-                type="button"
-                class="dir-menu-item camera-item"
-                onclick={() => {
-                  isDirMenuOpen = false;
-                  if (onLoadCameraMount) onLoadCameraMount(mount);
-                  else onSelectMount();
-                }}
-              >
-                <span class="material-symbols-outlined icon">photo_camera</span>
-                <div class="item-text">
-                  <span class="item-title">{mount.volume_name}</span>
-                  <span class="item-desc"
-                    >{t("nav.cameraMountDesc", {
-                      count: mount.file_count,
-                    })}</span
+              <div class="dir-menu-camera-row">
+                <button
+                  type="button"
+                  class="dir-menu-item camera-item"
+                  style="flex:1;"
+                  onclick={() => {
+                    isDirMenuOpen = false;
+                    if (onLoadCameraMount) onLoadCameraMount(mount);
+                    else onSelectMount();
+                  }}
+                >
+                  <span class="material-symbols-outlined icon"
+                    >photo_camera</span
                   >
-                </div>
-              </button>
+                  <div class="item-text">
+                    <span class="item-title">{mount.volume_name}</span>
+                    <span class="item-desc"
+                      >{t("nav.cameraMountDesc", {
+                        count: mount.file_count,
+                      })}</span
+                    >
+                  </div>
+                </button>
+                {#if onAppendCameraMount && totalPhotos > 0}
+                  <button
+                    type="button"
+                    class="dir-menu-append-btn"
+                    onclick={() => {
+                      isDirMenuOpen = false;
+                      onAppendCameraMount(mount);
+                    }}
+                    title="追加至目前相卷"
+                  >
+                    +追加
+                  </button>
+                {/if}
+              </div>
             {/each}
           </div>
+        {:else}
+          <div class="dir-menu-empty-cam">尚未偵測到外接相機</div>
         {/if}
 
         {#if recentDirs.length > 0}
@@ -528,7 +582,9 @@
         type="button"
         class="locale-trigger-btn hairline-all font-mono"
         class:active={isLocaleMenuOpen}
-        onclick={() => { isLocaleMenuOpen = !isLocaleMenuOpen; }}
+        onclick={() => {
+          isLocaleMenuOpen = !isLocaleMenuOpen;
+        }}
         title={t("locale.label")}
         aria-label={t("locale.label")}
         aria-expanded={isLocaleMenuOpen}
@@ -540,7 +596,13 @@
       </button>
 
       {#if isLocaleMenuOpen}
-        <div class="locale-menu-backdrop" onclick={() => { isLocaleMenuOpen = false; }} role="presentation"></div>
+        <div
+          class="locale-menu-backdrop"
+          onclick={() => {
+            isLocaleMenuOpen = false;
+          }}
+          role="presentation"
+        ></div>
         <div class="locale-dropdown-menu hairline-all font-mono" role="menu">
           {#each SUPPORTED_LOCALES as loc}
             <button
@@ -556,7 +618,8 @@
             >
               <span class="locale-item-label">{LOCALE_LABELS[loc]}</span>
               {#if i18nStore.locale === loc}
-                <span class="material-symbols-outlined locale-check">check</span>
+                <span class="material-symbols-outlined locale-check">check</span
+                >
               {/if}
             </button>
           {/each}
@@ -664,7 +727,9 @@
     justify-content: space-between;
     gap: 8px;
     cursor: pointer;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    transition:
+      background-color 0.12s ease,
+      color 0.12s ease;
   }
 
   .locale-menu-item:hover {
@@ -1270,5 +1335,46 @@
     .help-trigger-btn .icon {
       font-size: 16px;
     }
+  }
+
+  .dir-menu-rescan-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    font-size: 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--parchment-light, #f3efe6);
+    cursor: pointer;
+  }
+
+  .dir-menu-rescan-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  .dir-menu-camera-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dir-menu-append-btn {
+    padding: 5px 8px;
+    font-size: 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(94, 234, 212, 0.45);
+    background: rgba(94, 234, 212, 0.1);
+    color: #5eead4;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .dir-menu-empty-cam {
+    padding: 8px 12px;
+    font-size: 11px;
+    color: var(--parchment-dim, #9ca3af);
   }
 </style>

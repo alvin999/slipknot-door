@@ -7,6 +7,8 @@
 import {
   IngestionService,
   type CameraMountInfo,
+  type CustomCameraPathEntry,
+  type MountDetectionReport,
   type RawPhotoItem,
 } from "$lib/services/ingestionService";
 import type { AiSceneDecision } from "$lib/services/aiSceneService";
@@ -96,10 +98,28 @@ export class PhotoLibraryStore {
   // 硬體相機掛載狀態
   cameraMounts = $state<CameraMountInfo[]>([]);
   isScanningMounts = $state<boolean>(false);
+  autoPolling = $state<boolean>(
+    typeof localStorage !== "undefined"
+      ? localStorage.getItem("slipknot_auto_polling") !== "false"
+      : true,
+  );
+  autoLoadNewCamera = $state<boolean>(
+    typeof localStorage !== "undefined"
+      ? localStorage.getItem("slipknot_auto_load_camera") === "true"
+      : false,
+  );
+  lastDetectionReport = $state<MountDetectionReport | null>(null);
+  newlyDetectedCamera = $state<CameraMountInfo | null>(null);
+  ignoredMountPaths = $state<string[]>(IngestionService.getIgnoredMountPaths());
+  customCameraPaths = $state<CustomCameraPathEntry[]>(
+    IngestionService.getCustomCameraPaths(),
+  );
   latestExtractionMs = $state<number>(18);
   private loadToken: number = 0;
   private thumbnailRetryCounts = new Map<string, number>();
   private priorityPhotoIds = new Set<string>();
+  private hasInitialMountScan = false;
+  private knownMountPaths = new Set<string>();
 
   // 工作區排除復原堆疊快照
   lastRemovedSnapshot = $state<RemovedPhotosSnapshot | null>(null);
@@ -130,15 +150,146 @@ export class PhotoLibraryStore {
     this.photoPlates.filter((p) => p.flagged),
   );
 
+  setAutoPolling(enabled: boolean): void {
+    this.autoPolling = enabled;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("slipknot_auto_polling", String(enabled));
+    }
+  }
+
+  setAutoLoadNewCamera(enabled: boolean): void {
+    this.autoLoadNewCamera = enabled;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("slipknot_auto_load_camera", String(enabled));
+    }
+  }
+
+  dismissNewlyDetectedCamera(): void {
+    this.newlyDetectedCamera = null;
+  }
+
+  async toggleIgnoreMount(path: string, ignore: boolean): Promise<void> {
+    this.ignoredMountPaths = IngestionService.toggleIgnoreMountPath(path, ignore);
+    if (this.newlyDetectedCamera?.mount_path === path && ignore) {
+      this.newlyDetectedCamera = null;
+    }
+    await this.refreshCameraMounts({ silent: true });
+    toastStore.show(
+      ignore ? "已忽略此裝置提示" : "已恢復顯示此裝置",
+      "info",
+      2400,
+    );
+  }
+
+  async pinCustomCameraPath(path: string, name?: string): Promise<void> {
+    this.customCameraPaths = IngestionService.addCustomCameraPath(path, name);
+    await this.refreshCameraMounts({ manual: true });
+  }
+
+  async unpinCustomCameraPath(path: string): Promise<void> {
+    this.customCameraPaths = IngestionService.removeCustomCameraPath(path);
+    await this.refreshCameraMounts({ silent: true });
+    toastStore.show("已移除自訂相機路徑", "info", 2400);
+  }
+
   /**
-   * 刷新相機掛載裝置
+   * 刷新相機掛載裝置（支援背景熱插拔比對與手動重新偵測診斷回饋）
    */
-  async refreshCameraMounts(): Promise<void> {
+  async refreshCameraMounts(options?: {
+    manual?: boolean;
+    silent?: boolean;
+  }): Promise<MountDetectionReport | null> {
+    if (this.isScanningMounts) return this.lastDetectionReport;
+    const isManual = Boolean(options?.manual);
+    const isSilent = Boolean(options?.silent) && !isManual;
+
     this.isScanningMounts = true;
     try {
-      this.cameraMounts = await IngestionService.detectMounts();
+      const report = await IngestionService.detectMountsWithReport(false);
+      this.lastDetectionReport = report;
+      this.ignoredMountPaths = IngestionService.getIgnoredMountPaths();
+      this.customCameraPaths = IngestionService.getCustomCameraPaths();
+
+      const nextMounts = report.mounts;
+      const newCameras = nextMounts.filter(
+        (m) => !this.knownMountPaths.has(m.mount_path),
+      );
+
+      this.cameraMounts = nextMounts;
+      this.knownMountPaths = new Set(nextMounts.map((m) => m.mount_path));
+
+      if (this.hasInitialMountScan && newCameras.length > 0 && !isManual) {
+        const firstNew = newCameras[0];
+        if (this.autoLoadNewCamera && this.photoPlates.length === 0) {
+          toastStore.show(
+            `偵測到新相機「${firstNew.volume_name}」，正自動載入 ${firstNew.file_count} 幀...`,
+            "info",
+            3200,
+          );
+          await this.handleLoadCameraMount(firstNew);
+        } else {
+          this.newlyDetectedCamera = firstNew;
+          toastStore.show(
+            `偵測到新相機連線：${firstNew.volume_name} (${firstNew.file_count} 幀)`,
+            "success",
+            4500,
+          );
+        }
+      } else if (!this.hasInitialMountScan && nextMounts.length > 0 && !isManual) {
+        if (this.autoLoadNewCamera && this.photoPlates.length === 0) {
+          await this.handleLoadCameraMount(nextMounts[0]);
+        }
+      }
+
+      this.hasInitialMountScan = true;
+
+      if (isManual && !isSilent) {
+        if (nextMounts.length > 0) {
+          const totalFrames = nextMounts.reduce((sum, m) => sum + m.file_count, 0);
+          toastStore.show(
+            `偵測完成：發現 ${nextMounts.length} 台裝置（共 ${totalFrames} 幀，耗時 ${report.elapsed_ms} ms）`,
+            "success",
+            3200,
+          );
+        } else {
+          toastStore.show(
+            `已檢查 ${report.checked_points} 個掛載點（${report.elapsed_ms} ms），尚未偵測到相機`,
+            "warning",
+            3600,
+          );
+        }
+      }
+
+      return report;
     } finally {
       this.isScanningMounts = false;
+    }
+  }
+
+  /**
+   * 針對單一掛載裝置快速重掃檔案數
+   */
+  async rescanSingleMount(mount: CameraMountInfo): Promise<void> {
+    const prevCount = mount.file_count;
+    const report = await this.refreshCameraMounts({ silent: true });
+    const updated = report?.mounts.find((m) => m.mount_path === mount.mount_path);
+    if (!updated) {
+      toastStore.show(`裝置「${mount.volume_name}」已中斷連線`, "warning", 2800);
+      return;
+    }
+    const diff = updated.file_count - prevCount;
+    if (diff > 0) {
+      toastStore.show(
+        `「${updated.volume_name}」新增 ${diff} 幀新相片（共 ${updated.file_count} 幀）`,
+        "success",
+        3200,
+      );
+    } else {
+      toastStore.show(
+        `「${updated.volume_name}」狀態已更新（共 ${updated.file_count} 幀）`,
+        "info",
+        2400,
+      );
     }
   }
 
@@ -290,9 +441,9 @@ export class PhotoLibraryStore {
     const extsText =
       skippedExts.length > 0
         ? `（如 ${skippedExts
-            .slice(0, 3)
-            .map((e) => "." + e.toUpperCase())
-            .join(", ")}${skippedExts.length > 3 ? " 等" : ""}）`
+          .slice(0, 3)
+          .map((e) => "." + e.toUpperCase())
+          .join(", ")}${skippedExts.length > 3 ? " 等" : ""}）`
         : "";
 
     if (loadedCount > 0) {
@@ -368,10 +519,10 @@ export class PhotoLibraryStore {
           (item.format_type as string) === "image"
             ? "jpeg"
             : item.format_type ||
-              (item.extension.toLowerCase() === "jpg" ||
+            (item.extension.toLowerCase() === "jpg" ||
               item.extension.toLowerCase() === "jpeg"
-                ? "jpeg"
-                : "raw");
+              ? "jpeg"
+              : "raw");
 
         if (existingPlate && existingPlate.formatType === "raw" && itemType === "jpeg") {
           existingPlate.formatType = "pair";
@@ -436,7 +587,7 @@ export class PhotoLibraryStore {
             : rawFormatType === "jpeg" || rawFormatType === "image"
               ? "jpeg"
               : item.extension.toLowerCase() === "jpg" ||
-                  item.extension.toLowerCase() === "jpeg"
+                item.extension.toLowerCase() === "jpeg"
                 ? "jpeg"
                 : "raw";
       const frameIdx = startIndex + i + 1;
@@ -580,7 +731,7 @@ export class PhotoLibraryStore {
                 if (
                   this.photoPlates[plateIndex].appliedProfile &&
                   this.photoPlates[plateIndex].appliedProfile !==
-                    "Profile_00_StandardNatural"
+                  "Profile_00_StandardNatural"
                 ) {
                   thumbnailRenderService.enqueueThumbnailRender(
                     this.photoPlates[plateIndex],
@@ -1042,19 +1193,28 @@ export class PhotoLibraryStore {
   }
 
   /**
-   * 載入相機掛載點相片
+   * 載入相機掛載點相片（支援取代或追加至目前相卷）
    */
-  async handleLoadCameraMount(mount: CameraMountInfo): Promise<void> {
+  async handleLoadCameraMount(
+    mount: CameraMountInfo,
+    options?: { append?: boolean },
+  ): Promise<void> {
     const targetPath = mount.dcim_path || mount.mount_path;
+    const isAppend = Boolean(options?.append);
     this.isLoadingPhotos = true;
     try {
       const items = await IngestionService.scanDirectory(targetPath);
       if (items.length > 0) {
-        this.currentDirectoryName =
-          mount.volume_name ||
-          IngestionService.currentDirectoryName ||
-          "相機外接裝置";
-        await this.loadPhotosFromItems(items, false, { isCameraMount: true });
+        if (!isAppend) {
+          this.currentDirectoryName =
+            mount.volume_name ||
+            IngestionService.currentDirectoryName ||
+            "相機外接裝置";
+        }
+        await this.loadPhotosFromItems(items, isAppend, { isCameraMount: true });
+        if (this.newlyDetectedCamera?.mount_path === mount.mount_path) {
+          this.newlyDetectedCamera = null;
+        }
       }
       this.notifyIngestionResult(items.length, "相機裝置");
     } finally {
@@ -1068,21 +1228,8 @@ export class PhotoLibraryStore {
   async handleSelectMountOrDirectory(): Promise<void> {
     if (this.cameraMounts.length > 0) {
       const camera = this.cameraMounts[0];
-      if (this.photoPlates.length > 0) {
-        const confirmLoad = window.confirm(
-          `【偵測到外接相機連線】\n相機名稱：${camera.volume_name}\n可載入底片：${camera.file_count} 幀 RAW\n\n點擊「確定」載入此相機相卷\n點擊「取消」瀏覽挑選其他本機目錄`,
-        );
-        if (confirmLoad) {
-          await this.handleLoadCameraMount(camera);
-          return;
-        } else {
-          await this.handlePickDirectory();
-          return;
-        }
-      } else {
-        await this.handleLoadCameraMount(camera);
-        return;
-      }
+      await this.handleLoadCameraMount(camera);
+      return;
     }
     await this.handlePickDirectory();
   }

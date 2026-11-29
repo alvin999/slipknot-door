@@ -62,7 +62,51 @@ function cameraDevMiddlewarePlugin() {
         const url = new URL(req.url || "", `http://${req.headers.host}`);
 
         if (url.pathname === "/api/detect-mounts") {
+          const startedAt = Date.now();
+          const wantReport = url.searchParams.get("report") === "1";
           const results = [];
+          const candidatePoints = [];
+          const seenPaths = new Set();
+          const notes = ["Web Dev Bridge：已檢查 /proc/mounts、GVFS (MTP/PTP)、/media"];
+
+          const unescapeProcPath = (raw) =>
+            raw.replace(/\\([0-7]{3})/g, (_, oct) =>
+              String.fromCharCode(parseInt(oct, 8))
+            );
+
+          const addCandidate = (p, protocol) => {
+            if (!p || seenPaths.has(p)) return;
+            try {
+              if (fs.existsSync(p) && fs.statSync(p).isDirectory()) {
+                seenPaths.add(p);
+                candidatePoints.push({ mountPoint: p, protocol });
+              }
+            } catch { }
+          };
+
+          const findDcimDir = (mountPoint) => {
+            for (const name of ["DCIM", "dcim"]) {
+              const direct = path.join(mountPoint, name);
+              if (fs.existsSync(direct) && fs.statSync(direct).isDirectory()) {
+                return direct;
+              }
+            }
+            try {
+              const entries = fs.readdirSync(mountPoint, { withFileTypes: true });
+              for (const entry of entries) {
+                if (entry.isDirectory()) {
+                  for (const name of ["DCIM", "dcim"]) {
+                    const nested = path.join(mountPoint, entry.name, name);
+                    if (fs.existsSync(nested) && fs.statSync(nested).isDirectory()) {
+                      return nested;
+                    }
+                  }
+                }
+              }
+            } catch { }
+            return null;
+          };
+
           try {
             if (fs.existsSync("/proc/mounts")) {
               const mountsData = fs.readFileSync("/proc/mounts", "utf8");
@@ -72,7 +116,7 @@ function cameraDevMiddlewarePlugin() {
                 const parts = line.trim().split(/\s+/);
                 if (parts.length >= 2) {
                   const dev = parts[0];
-                  const mountPoint = parts[1];
+                  const mountPoint = unescapeProcPath(parts[1]);
 
                   if (
                     dev.startsWith("/dev/") &&
@@ -80,67 +124,119 @@ function cameraDevMiddlewarePlugin() {
                     !mountPoint.startsWith("/boot") &&
                     !mountPoint.startsWith("/sys") &&
                     !mountPoint.startsWith("/proc") &&
-                    !mountPoint.startsWith("/dev")
+                    !mountPoint.startsWith("/dev") &&
+                    !mountPoint.startsWith("/snap") &&
+                    !mountPoint.startsWith("/var") &&
+                    !mountPoint.startsWith("/home")
                   ) {
-                    const dcimUpper = path.join(mountPoint, "DCIM");
-                    const dcimLower = path.join(mountPoint, "dcim");
-                    let dcimPath = null;
+                    addCandidate(mountPoint, "usb-storage");
+                  } else if (dev === "gvfsd-fuse" || mountPoint.endsWith("/gvfs")) {
+                    try {
+                      const entries = fs.readdirSync(mountPoint, { withFileTypes: true });
+                      for (const entry of entries) {
+                        if (entry.isDirectory()) {
+                          const proto = entry.name.toLowerCase().startsWith("gphoto2:") ? "ptp" : "mtp";
+                          addCandidate(path.join(mountPoint, entry.name), proto);
+                        }
+                      }
+                    } catch { }
+                  }
+                }
+              }
+            }
 
-                    if (fs.existsSync(dcimUpper) && fs.statSync(dcimUpper).isDirectory()) {
-                      dcimPath = dcimUpper;
-                    } else if (fs.existsSync(dcimLower) && fs.statSync(dcimLower).isDirectory()) {
-                      dcimPath = dcimLower;
-                    }
-
-                    if (dcimPath) {
-                      let fileCount = 0;
-                      let cameraModel = "";
-
-                      const countPhotos = (dir) => {
-                        try {
-                          const entries = fs.readdirSync(dir, { withFileTypes: true });
-                          for (const entry of entries) {
-                            const full = path.join(dir, entry.name);
-                            if (entry.isDirectory()) {
-                              countPhotos(full);
-                            } else {
-                              const ext = entry.name.split(".").pop()?.toLowerCase();
-                              if (["arw", "cr2", "cr3", "nef", "raf", "dng", "jpg", "jpeg"].includes(ext)) {
-                                fileCount++;
-                                if (!cameraModel) {
-                                  try {
-                                    const headerBuf = Buffer.alloc(65536);
-                                    const fd = fs.openSync(full, "r");
-                                    fs.readSync(fd, headerBuf, 0, 65536, 0);
-                                    fs.closeSync(fd);
-                                    const { make, model } = parseTiffMetadata(headerBuf);
-                                    if (model) {
-                                      cameraModel = make && !model.toLowerCase().includes(make.toLowerCase())
-                                        ? `${make} ${model}`
-                                        : model;
-                                    }
-                                  } catch {}
-                                }
-                              }
-                            }
-                          }
-                        } catch {}
-                      };
-
-                      countPhotos(dcimPath);
-                      const rawName = path.basename(mountPoint);
-                      const volumeName = cameraModel ? `${cameraModel} (${rawName})` : rawName;
-
-                      results.push({
-                        mount_path: mountPoint,
-                        volume_name: volumeName,
-                        dcim_path: dcimPath,
-                        file_count: fileCount,
-                        is_camera: true
-                      });
+            // Fallback scan /run/user/*/gvfs and /media/*, /run/media/*
+            if (fs.existsSync("/run/user")) {
+              try {
+                for (const uidEntry of fs.readdirSync("/run/user", { withFileTypes: true })) {
+                  if (!uidEntry.isDirectory()) continue;
+                  const gvfsDir = path.join("/run/user", uidEntry.name, "gvfs");
+                  if (fs.existsSync(gvfsDir)) {
+                    for (const entry of fs.readdirSync(gvfsDir, { withFileTypes: true })) {
+                      if (entry.isDirectory()) {
+                        const proto = entry.name.toLowerCase().startsWith("gphoto2:") ? "ptp" : "mtp";
+                        addCandidate(path.join(gvfsDir, entry.name), proto);
+                      }
                     }
                   }
                 }
+              } catch { }
+            }
+
+            for (const base of ["/media", "/run/media"]) {
+              if (fs.existsSync(base)) {
+                try {
+                  for (const uEntry of fs.readdirSync(base, { withFileTypes: true })) {
+                    if (!uEntry.isDirectory()) continue;
+                    const uPath = path.join(base, uEntry.name);
+                    for (const vEntry of fs.readdirSync(uPath, { withFileTypes: true })) {
+                      if (vEntry.isDirectory()) {
+                        addCandidate(path.join(uPath, vEntry.name), "usb-storage");
+                      }
+                    }
+                  }
+                } catch { }
+              }
+            }
+
+            for (const { mountPoint, protocol } of candidatePoints) {
+              const dcimPath = findDcimDir(mountPoint);
+              const isCamera = Boolean(dcimPath) || protocol === "mtp" || protocol === "ptp";
+              const scanRoot = dcimPath || mountPoint;
+
+              let fileCount = 0;
+              let cameraModel = "";
+              const stems = new Set();
+
+              const countPhotos = (dir, depth = 0) => {
+                if (!dcimPath && depth > 1) return;
+                try {
+                  const entries = fs.readdirSync(dir, { withFileTypes: true });
+                  for (const entry of entries) {
+                    const full = path.join(dir, entry.name);
+                    if (entry.isDirectory()) {
+                      if (entry.name.startsWith(".")) continue;
+                      countPhotos(full, depth + 1);
+                    } else {
+                      const ext = entry.name.split(".").pop()?.toLowerCase();
+                      if (["arw", "cr2", "cr3", "nef", "raf", "dng", "rw2", "orf", "pef", "jpg", "jpeg"].includes(ext)) {
+                        const stem = entry.name.replace(/\.[^.]+$/, "").toUpperCase();
+                        stems.add(stem);
+                        if (!cameraModel) {
+                          try {
+                            const headerBuf = Buffer.alloc(65536);
+                            const fd = fs.openSync(full, "r");
+                            fs.readSync(fd, headerBuf, 0, 65536, 0);
+                            fs.closeSync(fd);
+                            const { make, model } = parseTiffMetadata(headerBuf);
+                            if (model) {
+                              cameraModel = make && !model.toLowerCase().includes(make.toLowerCase())
+                                ? `${make} ${model}`
+                                : model;
+                            }
+                          } catch { }
+                        }
+                      }
+                    }
+                  }
+                } catch { }
+              };
+
+              countPhotos(scanRoot);
+              fileCount = stems.size;
+
+              if (isCamera || fileCount > 0) {
+                const rawName = path.basename(mountPoint);
+                const volumeName = cameraModel ? `${cameraModel} (${rawName})` : rawName;
+                results.push({
+                  mount_path: mountPoint,
+                  volume_name: volumeName,
+                  dcim_path: dcimPath,
+                  file_count: fileCount,
+                  is_camera: isCamera,
+                  protocol,
+                  camera_model: cameraModel || null
+                });
               }
             }
           } catch (e) {
@@ -148,7 +244,23 @@ function cameraDevMiddlewarePlugin() {
           }
 
           res.setHeader("Content-Type", "application/json");
-          res.end(JSON.stringify(results));
+          if (wantReport) {
+            res.end(
+              JSON.stringify({
+                mounts: results,
+                checked_points: candidatePoints.length,
+                elapsed_ms: Date.now() - startedAt,
+                notes: [
+                  ...notes,
+                  results.length > 0
+                    ? `已檢查 ${candidatePoints.length} 個掛載點，發現 ${results.length} 個可用裝置`
+                    : `已檢查 ${candidatePoints.length} 個掛載點，未發現 DCIM 或相機相片目錄`
+                ]
+              })
+            );
+          } else {
+            res.end(JSON.stringify(results));
+          }
           return;
         }
 
@@ -179,7 +291,7 @@ function cameraDevMiddlewarePlugin() {
                     }
                   }
                 }
-              } catch {}
+              } catch { }
             };
             collect(dirPath);
           }
@@ -311,10 +423,10 @@ export default defineConfig(() => ({
     host: host || "127.0.0.1",
     hmr: host
       ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
+        protocol: "ws",
+        host,
+        port: 1421,
+      }
       : undefined,
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`

@@ -7,6 +7,18 @@ pub struct CameraMountInfo {
     pub dcim_path: Option<String>,
     pub file_count: usize,
     pub is_camera: bool,
+    #[serde(default)]
+    pub protocol: Option<String>,
+    #[serde(default)]
+    pub camera_model: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MountDetectionReport {
+    pub mounts: Vec<CameraMountInfo>,
+    pub checked_points: usize,
+    pub elapsed_ms: u64,
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

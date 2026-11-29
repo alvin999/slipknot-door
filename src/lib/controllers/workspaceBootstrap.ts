@@ -52,13 +52,17 @@ export function initWorkspace(): () => void {
     thumbnailRenderService.syncCustomLuts();
   });
 
-  // 背景熱插拔偵測：每 4 秒檢查一次外接相機與儲存裝置連線狀態
+  // 背景熱插拔偵測：每 4 秒檢查一次外接相機與儲存裝置連線狀態（受 autoPolling 設定控制）
   const mountPollTimer = setInterval(() => {
-    void photoLibrary.refreshCameraMounts();
+    if (photoLibrary.autoPolling) {
+      void photoLibrary.refreshCameraMounts({ manual: false, silent: true });
+    }
   }, 4000);
 
   const handleFocus = () => {
-    void photoLibrary.refreshCameraMounts();
+    if (photoLibrary.autoPolling) {
+      void photoLibrary.refreshCameraMounts({ manual: false, silent: true });
+    }
   };
   window.addEventListener("focus", handleFocus);
 

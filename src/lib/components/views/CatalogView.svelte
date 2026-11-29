@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import QuickLookModal from '$lib/components/QuickLookModal.svelte';
-  import { t } from '$lib/i18n';
+  import { onMount } from "svelte";
+  import QuickLookModal from "$lib/components/QuickLookModal.svelte";
+  import { photoLibrary } from "$lib/stores/photoLibrary.svelte";
+  import { t } from "$lib/i18n";
   export interface CatalogPhotoItem {
     id: string;
     frameNo: string;
@@ -20,7 +21,7 @@
     gradedThumbnail?: string;
     aiDecision?: any;
     sidecarPath?: string;
-    formatType?: 'raw' | 'jpeg' | 'pair';
+    formatType?: "raw" | "jpeg" | "pair";
   }
 
   interface Props {
@@ -44,8 +45,10 @@
     onRefreshMounts: () => void;
     onToggleFlag?: (p: CatalogPhotoItem) => void;
     onFilesDropped?: (dataTransfer: DataTransfer) => void;
-    cameraMounts?: import('$lib/services/ingestionService').CameraMountInfo[];
-    onLoadCameraMount?: (mount: import('$lib/services/ingestionService').CameraMountInfo) => void;
+    cameraMounts?: import("$lib/services/ingestionService").CameraMountInfo[];
+    onLoadCameraMount?: (
+      mount: import("$lib/services/ingestionService").CameraMountInfo,
+    ) => void;
     onRetryThumbnail?: (photoId: string) => void;
     onPrioritizePhotos?: (photoIds: string[]) => void;
   }
@@ -74,7 +77,7 @@
     cameraMounts = [],
     onLoadCameraMount,
     onRetryThumbnail,
-    onPrioritizePhotos
+    onPrioritizePhotos,
   }: Props = $props();
 
   // Drag & Drop State
@@ -83,13 +86,16 @@
   function handleDragOver(e: DragEvent) {
     e.preventDefault();
     if (e.dataTransfer) {
-      e.dataTransfer.dropEffect = 'copy';
+      e.dataTransfer.dropEffect = "copy";
     }
     isDragOver = true;
   }
 
   function handleDragLeave(e: DragEvent) {
-    if (!e.currentTarget || !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) {
+    if (
+      !e.currentTarget ||
+      !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)
+    ) {
       isDragOver = false;
     }
   }
@@ -103,10 +109,10 @@
   }
 
   // Grid density: 'small' (dense) | 'medium' (standard) | 'large' (spacious)
-  let gridDensity = $state<'small' | 'medium' | 'large'>('medium');
+  let gridDensity = $state<"small" | "medium" | "large">("medium");
   let filterFlaggedOnly = $state<boolean>(false);
   // Format filter: 'all' (all paired/single) | 'raw' (raw & pairs) | 'jpeg' (jpeg & pairs)
-  let formatFilter = $state<'all' | 'raw' | 'jpeg'>('all');
+  let formatFilter = $state<"all" | "raw" | "jpeg">("all");
   let isQuickLookOpen = $state<boolean>(false);
 
   // ── 裝置與指標能力動態感應 (Adaptive Input & Device Sensing) ──
@@ -116,14 +122,16 @@
     Boolean(onPickGallery && (isCoarsePointer || isMobileViewport)),
   );
   let hasDetectedPhysicalKeyboard = $state(false);
-  const showKeyboardHints = $derived(!isCoarsePointer || hasDetectedPhysicalKeyboard);
+  const showKeyboardHints = $derived(
+    !isCoarsePointer || hasDetectedPhysicalKeyboard,
+  );
 
   // ── 多選模式與批次選取狀態 (Multi-Select & Batch Action Mode) ──
   let isMultiSelectMode = $state(false);
   let lastAnchorPhotoId = $state<string | null>(null);
   let selectedBatchIds = $state<string[]>([]);
   let isSwipeSelecting = $state(false);
-  let swipeSelectAction = $state<'select' | 'deselect'>('select');
+  let swipeSelectAction = $state<"select" | "deselect">("select");
   let gridContainerElement: HTMLElement | null = $state(null);
   let autoScrollRafId: number | null = null;
   let currentTouchClientX = 0;
@@ -131,7 +139,7 @@
 
   function toggleBatchSelect(photoId: string) {
     if (selectedBatchIds.includes(photoId)) {
-      selectedBatchIds = selectedBatchIds.filter(id => id !== photoId);
+      selectedBatchIds = selectedBatchIds.filter((id) => id !== photoId);
     } else {
       selectedBatchIds = [...selectedBatchIds, photoId];
     }
@@ -141,15 +149,17 @@
     isMultiSelectMode = true;
     if (!selectedBatchIds.includes(photo.id)) {
       selectedBatchIds = [...selectedBatchIds, photo.id];
-      swipeSelectAction = 'select';
+      swipeSelectAction = "select";
     } else {
-      swipeSelectAction = 'deselect';
+      swipeSelectAction = "deselect";
     }
     if (autoStartSwipe) {
       isSwipeSelecting = true;
     }
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(40); } catch (_) {}
+    if (typeof navigator !== "undefined" && navigator.vibrate) {
+      try {
+        navigator.vibrate(40);
+      } catch (_) {}
     }
   }
 
@@ -161,7 +171,7 @@
   }
 
   function selectAllBatch() {
-    selectedBatchIds = displayedPhotos.map(p => p.id);
+    selectedBatchIds = displayedPhotos.map((p) => p.id);
   }
 
   function deselectAllBatch() {
@@ -181,19 +191,20 @@
       e.preventDefault();
       isMultiSelectMode = true;
 
-      const anchorId = lastAnchorPhotoId || activePhoto?.id || displayedPhotos[0]?.id;
-      const anchorIdx = displayedPhotos.findIndex(p => p.id === anchorId);
-      const targetIdx = displayedPhotos.findIndex(p => p.id === photo.id);
+      const anchorId =
+        lastAnchorPhotoId || activePhoto?.id || displayedPhotos[0]?.id;
+      const anchorIdx = displayedPhotos.findIndex((p) => p.id === anchorId);
+      const targetIdx = displayedPhotos.findIndex((p) => p.id === photo.id);
 
       if (anchorIdx >= 0 && targetIdx >= 0) {
         const minIdx = Math.min(anchorIdx, targetIdx);
         const maxIdx = Math.max(anchorIdx, targetIdx);
         const rangePhotos = displayedPhotos.slice(minIdx, maxIdx + 1);
-        const rangeIds = rangePhotos.map(p => p.id);
+        const rangeIds = rangePhotos.map((p) => p.id);
 
         const newSet = new Set(selectedBatchIds);
         if (anchorId) newSet.add(anchorId);
-        rangeIds.forEach(id => newSet.add(id));
+        rangeIds.forEach((id) => newSet.add(id));
         selectedBatchIds = Array.from(newSet);
       } else {
         selectedBatchIds = [photo.id];
@@ -208,12 +219,15 @@
       e.preventDefault();
       isMultiSelectMode = true;
 
-      const baseIds = selectedBatchIds.length > 0 
-        ? [...selectedBatchIds] 
-        : (activePhoto ? [activePhoto.id] : []);
+      const baseIds =
+        selectedBatchIds.length > 0
+          ? [...selectedBatchIds]
+          : activePhoto
+            ? [activePhoto.id]
+            : [];
 
       if (baseIds.includes(photo.id)) {
-        selectedBatchIds = baseIds.filter(id => id !== photo.id);
+        selectedBatchIds = baseIds.filter((id) => id !== photo.id);
         if (selectedBatchIds.length === 0) {
           exitMultiSelect();
         }
@@ -236,7 +250,7 @@
 
   function batchSetFlagged(flagVal: boolean) {
     let changed = false;
-    photos.forEach(p => {
+    photos.forEach((p) => {
       if (selectedBatchIds.includes(p.id)) {
         if (p.flagged !== flagVal) {
           p.flagged = flagVal;
@@ -256,7 +270,10 @@
     const topThreshold = rect.top + 65;
     const bottomThreshold = rect.bottom - 65;
 
-    if (currentTouchClientY < topThreshold || currentTouchClientY > bottomThreshold) {
+    if (
+      currentTouchClientY < topThreshold ||
+      currentTouchClientY > bottomThreshold
+    ) {
       if (!autoScrollRafId) {
         autoScrollLoop();
       }
@@ -275,10 +292,16 @@
     const bottomThreshold = rect.bottom - 65;
 
     if (currentTouchClientY < topThreshold) {
-      const intensity = Math.min(1, Math.max(0.2, (topThreshold - currentTouchClientY) / 65));
+      const intensity = Math.min(
+        1,
+        Math.max(0.2, (topThreshold - currentTouchClientY) / 65),
+      );
       gridContainerElement.scrollTop -= Math.round(3 + intensity * 12);
     } else if (currentTouchClientY > bottomThreshold) {
-      const intensity = Math.min(1, Math.max(0.2, (currentTouchClientY - bottomThreshold) / 65));
+      const intensity = Math.min(
+        1,
+        Math.max(0.2, (currentTouchClientY - bottomThreshold) / 65),
+      );
       gridContainerElement.scrollTop += Math.round(3 + intensity * 12);
     } else {
       stopAutoScroll();
@@ -300,21 +323,25 @@
   function processSwipeHover(clientX: number, clientY: number) {
     if (!clientX || !clientY) return;
     const elem = document.elementFromPoint(clientX, clientY);
-    const card = elem?.closest<HTMLElement>('.film-card');
+    const card = elem?.closest<HTMLElement>(".film-card");
     if (card && card.dataset.photoId) {
       const pid = card.dataset.photoId;
-      if (swipeSelectAction === 'select') {
+      if (swipeSelectAction === "select") {
         if (!selectedBatchIds.includes(pid)) {
           selectedBatchIds = [...selectedBatchIds, pid];
-          if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            try { navigator.vibrate(10); } catch (_) {}
+          if (typeof navigator !== "undefined" && navigator.vibrate) {
+            try {
+              navigator.vibrate(10);
+            } catch (_) {}
           }
         }
       } else {
         if (selectedBatchIds.includes(pid)) {
-          selectedBatchIds = selectedBatchIds.filter(id => id !== pid);
-          if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            try { navigator.vibrate(10); } catch (_) {}
+          selectedBatchIds = selectedBatchIds.filter((id) => id !== pid);
+          if (typeof navigator !== "undefined" && navigator.vibrate) {
+            try {
+              navigator.vibrate(10);
+            } catch (_) {}
           }
         }
       }
@@ -330,7 +357,7 @@
 
   function handleTouchStart(photo: CatalogPhotoItem, e: TouchEvent) {
     if (!isCoarsePointer) return;
-    if ((e.target as HTMLElement)?.closest('.flag-btn')) return;
+    if ((e.target as HTMLElement)?.closest(".flag-btn")) return;
     didTriggerLongPress = false;
     isSwipeSelecting = false;
     hasTouchMoved = false;
@@ -382,7 +409,7 @@
 
   function handleTouchEnd(photo: CatalogPhotoItem, e: TouchEvent) {
     if (!isCoarsePointer) return;
-    if ((e.target as HTMLElement)?.closest('.flag-btn')) return;
+    if ((e.target as HTMLElement)?.closest(".flag-btn")) return;
     if (longPressTimer) {
       clearTimeout(longPressTimer);
       longPressTimer = null;
@@ -404,7 +431,7 @@
     }
 
     // 若本次觸控已經滑動捲動，或被瀏覽器取消 (touchcancel)，絕不進入精修或切換選取
-    if (e.type === 'touchcancel' || hasTouchMoved) {
+    if (e.type === "touchcancel" || hasTouchMoved) {
       hasTouchMoved = false;
       return;
     }
@@ -423,23 +450,25 @@
   let displayedPhotos = $derived.by(() => {
     let result = photos;
     if (filterFlaggedOnly) {
-      result = result.filter(p => p.flagged);
+      result = result.filter((p) => p.flagged);
     }
-    if (formatFilter === 'raw') {
-      result = result.filter(p => p.formatType === 'raw' || p.formatType === 'pair');
-    } else if (formatFilter === 'jpeg') {
-      result = result.filter(p => p.formatType === 'jpeg' || p.formatType === 'pair');
+    if (formatFilter === "raw") {
+      result = result.filter(
+        (p) => p.formatType === "raw" || p.formatType === "pair",
+      );
+    } else if (formatFilter === "jpeg") {
+      result = result.filter(
+        (p) => p.formatType === "jpeg" || p.formatType === "pair",
+      );
     }
     return result;
   });
 
-  let flaggedCount = $derived(
-    photos.filter(p => p.flagged).length
-  );
+  let flaggedCount = $derived(photos.filter((p) => p.flagged).length);
 
   // Columns calculation for HJKL grid navigation (fallback)
   let columns = $derived(
-    gridDensity === 'small' ? 6 : gridDensity === 'medium' ? 4 : 3
+    gridDensity === "small" ? 6 : gridDensity === "medium" ? 4 : 3,
   );
 
   let gridElement: HTMLElement | null = $state(null);
@@ -449,7 +478,12 @@
     const grid = gridElement;
     const count = displayedPhotos.length;
     const notify = onPrioritizePhotos;
-    if (!grid || !notify || count === 0 || typeof IntersectionObserver === 'undefined') {
+    if (
+      !grid ||
+      !notify ||
+      count === 0 ||
+      typeof IntersectionObserver === "undefined"
+    ) {
       return;
     }
 
@@ -477,12 +511,14 @@
         }
       },
       {
-        rootMargin: '240px 0px',
-        threshold: 0.01
-      }
+        rootMargin: "240px 0px",
+        threshold: 0.01,
+      },
     );
 
-    const cards = grid.querySelectorAll<HTMLElement>('.film-card[data-photo-id]');
+    const cards = grid.querySelectorAll<HTMLElement>(
+      ".film-card[data-photo-id]",
+    );
     cards.forEach((card) => observer.observe(card));
 
     return () => {
@@ -494,7 +530,7 @@
   // 動態依據 DOM 實際排版偵測當前視窗寬度下的每列欄數
   function getCurrentColumns(): number {
     if (!gridElement) return columns;
-    const cards = gridElement.querySelectorAll<HTMLElement>('.film-card');
+    const cards = gridElement.querySelectorAll<HTMLElement>(".film-card");
     if (cards.length <= 1) return 1;
     const firstTop = cards[0].offsetTop;
     for (let i = 1; i < cards.length; i++) {
@@ -505,10 +541,17 @@
     return cards.length;
   }
 
-  function toggleFlag(photo: CatalogPhotoItem, event?: MouseEvent | KeyboardEvent) {
+  function toggleFlag(
+    photo: CatalogPhotoItem,
+    event?: MouseEvent | KeyboardEvent,
+  ) {
     if (event) {
       event.stopPropagation();
-      if ('target' in event && event.target && typeof (event.target as HTMLElement).blur === 'function') {
+      if (
+        "target" in event &&
+        event.target &&
+        typeof (event.target as HTMLElement).blur === "function"
+      ) {
         (event.target as HTMLElement).blur();
       }
     }
@@ -517,12 +560,12 @@
   }
 
   function selectAll() {
-    photos.forEach(p => p.flagged = true);
+    photos.forEach((p) => (p.flagged = true));
     if (photos.length > 0) onToggleFlag?.(photos[0]);
   }
 
   function clearAllFlags() {
-    photos.forEach(p => p.flagged = false);
+    photos.forEach((p) => (p.flagged = false));
     if (photos.length > 0) onToggleFlag?.(photos[0]);
   }
 
@@ -530,7 +573,7 @@
     const el = document.getElementById(`film-card-${photoId}`);
     if (el) {
       // Why: 使用 'auto' 達成零延遲即時滾動，避免長按 J/K 鍵時因 smooth 動畫覆蓋導致卡頓延遲
-      el.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+      el.scrollIntoView({ behavior: "auto", block: "nearest" });
     }
   }
 
@@ -540,13 +583,12 @@
       setTimeout(() => {
         scrollToPhoto(activePhoto.id);
       }, 60);
-
     }
 
-    if (typeof window !== 'undefined') {
-      const coarseMq = window.matchMedia('(pointer: coarse)');
-      const mobileMq = window.matchMedia('(max-width: 768px)');
-      isCoarsePointer = coarseMq.matches || (navigator.maxTouchPoints > 0);
+    if (typeof window !== "undefined") {
+      const coarseMq = window.matchMedia("(pointer: coarse)");
+      const mobileMq = window.matchMedia("(max-width: 768px)");
+      isCoarsePointer = coarseMq.matches || navigator.maxTouchPoints > 0;
       isMobileViewport = mobileMq.matches;
 
       const updatePointer = (e: MediaQueryListEvent) => {
@@ -555,32 +597,36 @@
       const updateMobileViewport = (e: MediaQueryListEvent) => {
         isMobileViewport = e.matches;
       };
-      coarseMq.addEventListener?.('change', updatePointer);
-      mobileMq.addEventListener?.('change', updateMobileViewport);
+      coarseMq.addEventListener?.("change", updatePointer);
+      mobileMq.addEventListener?.("change", updateMobileViewport);
 
       // 動態偵測：一旦使用者在平板或電腦按下實體鍵盤，立即點亮快捷鍵導引
       const onFirstKey = (e: KeyboardEvent) => {
-        if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key)) {
+        if (!["Shift", "Alt", "Control", "Meta"].includes(e.key)) {
           hasDetectedPhysicalKeyboard = true;
         }
       };
-      window.addEventListener('keydown', onFirstKey, { passive: true });
+      window.addEventListener("keydown", onFirstKey, { passive: true });
 
       return () => {
-        coarseMq.removeEventListener?.('change', updatePointer);
-        mobileMq.removeEventListener?.('change', updateMobileViewport);
-        window.removeEventListener('keydown', onFirstKey);
+        coarseMq.removeEventListener?.("change", updatePointer);
+        mobileMq.removeEventListener?.("change", updateMobileViewport);
+        window.removeEventListener("keydown", onFirstKey);
       };
-
     }
   });
 
   function selectNextPhoto() {
     if (displayedPhotos.length === 0) return;
-    const currentIndex = displayedPhotos.findIndex(p => p.id === activePhoto?.id);
-    const nextIndex = currentIndex >= 0 
-      ? (currentIndex < displayedPhotos.length - 1 ? currentIndex + 1 : 0)
-      : 0;
+    const currentIndex = displayedPhotos.findIndex(
+      (p) => p.id === activePhoto?.id,
+    );
+    const nextIndex =
+      currentIndex >= 0
+        ? currentIndex < displayedPhotos.length - 1
+          ? currentIndex + 1
+          : 0
+        : 0;
     const targetPhoto = displayedPhotos[nextIndex];
     onSelectPhoto(targetPhoto);
     scrollToPhoto(targetPhoto.id);
@@ -588,10 +634,15 @@
 
   function selectPrevPhoto() {
     if (displayedPhotos.length === 0) return;
-    const currentIndex = displayedPhotos.findIndex(p => p.id === activePhoto?.id);
-    const prevIndex = currentIndex >= 0
-      ? (currentIndex > 0 ? currentIndex - 1 : displayedPhotos.length - 1)
-      : 0;
+    const currentIndex = displayedPhotos.findIndex(
+      (p) => p.id === activePhoto?.id,
+    );
+    const prevIndex =
+      currentIndex >= 0
+        ? currentIndex > 0
+          ? currentIndex - 1
+          : displayedPhotos.length - 1
+        : 0;
     const targetPhoto = displayedPhotos[prevIndex];
     onSelectPhoto(targetPhoto);
     scrollToPhoto(targetPhoto.id);
@@ -600,7 +651,12 @@
   // Vim Style (HJKL) Keyboard Navigation & Spacebar QuickLook & P Pick
   function handleKeyNavigation(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable)
+    ) {
       return;
     }
 
@@ -609,25 +665,25 @@
     // === 狀態一：快速大圖開啟中 ===
     if (isQuickLookOpen) {
       // 1. 空白鍵或 Esc 關閉大圖
-      if (e.key === ' ' || e.code === 'Space' || e.key === 'Escape') {
+      if (e.key === " " || e.code === "Space" || e.key === "Escape") {
         e.preventDefault();
         isQuickLookOpen = false;
         return;
       }
       // 2. H / Left 鍵切換上一張
-      if (e.key === 'h' || e.key === 'ArrowLeft') {
+      if (e.key === "h" || e.key === "ArrowLeft") {
         e.preventDefault();
         selectPrevPhoto();
         return;
       }
       // 3. L / Right 鍵切換下一張
-      if (e.key === 'l' || e.key === 'ArrowRight') {
+      if (e.key === "l" || e.key === "ArrowRight") {
         e.preventDefault();
         selectNextPhoto();
         return;
       }
       // 4. P 鍵切換挑選
-      if (e.key === 'p' || e.key === 'P') {
+      if (e.key === "p" || e.key === "P") {
         e.preventDefault();
         if (activePhoto) {
           toggleFlag(activePhoto);
@@ -638,10 +694,12 @@
     }
 
     // === 狀態二：目錄網格瀏覽中 ===
-    const currentIndex = displayedPhotos.findIndex(p => p.id === activePhoto?.id);
+    const currentIndex = displayedPhotos.findIndex(
+      (p) => p.id === activePhoto?.id,
+    );
 
     // Ctrl/Cmd + A: 全選相卷底片
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A')) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
       e.preventDefault();
       e.stopPropagation();
       isMultiSelectMode = true;
@@ -650,7 +708,7 @@
     }
 
     // Escape: 退出多選模式
-    if (e.key === 'Escape' && isMultiSelectMode) {
+    if (e.key === "Escape" && isMultiSelectMode) {
       e.preventDefault();
       e.stopPropagation();
       exitMultiSelect();
@@ -658,7 +716,7 @@
     }
 
     // Space: 開啟快速大圖預覽
-    if (e.key === ' ' || e.code === 'Space') {
+    if (e.key === " " || e.code === "Space") {
       e.preventDefault();
       // 確保黃框所選取的相片為大圖預覽對象
       if (!activePhoto && displayedPhotos.length > 0) {
@@ -668,31 +726,34 @@
       return;
     }
     // P: Toggle Pick / Flag selection (支援單張與批次多選)
-    else if (e.key === 'p' || e.key === 'P') {
+    else if (e.key === "p" || e.key === "P") {
       e.preventDefault();
       if (isMultiSelectMode && selectedBatchIds.length > 0) {
-        const selected = photos.filter(p => selectedBatchIds.includes(p.id));
-        const allFlagged = selected.every(p => p.flagged);
+        const selected = photos.filter((p) => selectedBatchIds.includes(p.id));
+        const allFlagged = selected.every((p) => p.flagged);
         batchSetFlagged(!allFlagged);
       } else {
-        const current = currentIndex >= 0 ? displayedPhotos[currentIndex] : displayedPhotos[0];
+        const current =
+          currentIndex >= 0
+            ? displayedPhotos[currentIndex]
+            : displayedPhotos[0];
         if (current) {
           toggleFlag(current);
         }
       }
-    } 
+    }
     // H / Left Arrow: Previous photo
-    else if (e.key === 'h' || e.key === 'ArrowLeft') {
+    else if (e.key === "h" || e.key === "ArrowLeft") {
       e.preventDefault();
       selectPrevPhoto();
-    } 
+    }
     // L / Right Arrow: Next photo
-    else if (e.key === 'l' || e.key === 'ArrowRight') {
+    else if (e.key === "l" || e.key === "ArrowRight") {
       e.preventDefault();
       selectNextPhoto();
-    } 
+    }
     // K / Up Arrow: Up one row
-    else if (e.key === 'k' || e.key === 'ArrowUp') {
+    else if (e.key === "k" || e.key === "ArrowUp") {
       e.preventDefault();
       const current = currentIndex >= 0 ? currentIndex : 0;
       const step = getCurrentColumns();
@@ -700,9 +761,9 @@
       const targetPhoto = displayedPhotos[nextIndex];
       onSelectPhoto(targetPhoto);
       scrollToPhoto(targetPhoto.id);
-    } 
+    }
     // J / Down Arrow: Down one row
-    else if (e.key === 'j' || e.key === 'ArrowDown') {
+    else if (e.key === "j" || e.key === "ArrowDown") {
       e.preventDefault();
       const current = currentIndex >= 0 ? currentIndex : 0;
       const step = getCurrentColumns();
@@ -710,11 +771,14 @@
       const targetPhoto = displayedPhotos[nextIndex];
       onSelectPhoto(targetPhoto);
       scrollToPhoto(targetPhoto.id);
-    } 
+    }
     // Enter: Trigger Step 1 action (進入暗房精修焦點底片)
-    else if (e.key === 'Enter') {
+    else if (e.key === "Enter") {
       e.preventDefault();
-      const current = currentIndex >= 0 ? displayedPhotos[currentIndex] : (activePhoto || displayedPhotos[0]);
+      const current =
+        currentIndex >= 0
+          ? displayedPhotos[currentIndex]
+          : activePhoto || displayedPhotos[0];
       if (current) {
         onOpenRetouch(current);
       } else if (onGoToRetouch) {
@@ -722,24 +786,29 @@
       }
     }
     // Shift + Delete / Shift + Backspace: Delete from disk (Recycle bin)
-    else if (e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) {
+    else if (e.shiftKey && (e.key === "Delete" || e.key === "Backspace")) {
       e.preventDefault();
       e.stopPropagation();
       if (isMultiSelectMode && selectedBatchIds.length > 0) {
-        const selectedPhotos = displayedPhotos.filter((p) => selectedBatchIds.includes(p.id));
+        const selectedPhotos = displayedPhotos.filter((p) =>
+          selectedBatchIds.includes(p.id),
+        );
         if (onBatchDeletePhotosFromDisk) {
           onBatchDeletePhotosFromDisk(selectedPhotos);
           exitMultiSelect();
         }
       } else {
-        const current = currentIndex >= 0 ? displayedPhotos[currentIndex] : (activePhoto || displayedPhotos[0]);
+        const current =
+          currentIndex >= 0
+            ? displayedPhotos[currentIndex]
+            : activePhoto || displayedPhotos[0];
         if (current && onDeletePhotoFromDisk) {
           onDeletePhotoFromDisk(current);
         }
       }
     }
     // Delete / Backspace: Remove / Cull photo from catalog
-    else if (e.key === 'Delete' || e.key === 'Backspace') {
+    else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       e.stopPropagation();
       if (isMultiSelectMode && selectedBatchIds.length > 0) {
@@ -748,7 +817,10 @@
           exitMultiSelect();
         }
       } else {
-        const current = currentIndex >= 0 ? displayedPhotos[currentIndex] : (activePhoto || displayedPhotos[0]);
+        const current =
+          currentIndex >= 0
+            ? displayedPhotos[currentIndex]
+            : activePhoto || displayedPhotos[0];
         if (current && onRemovePhoto) {
           onRemovePhoto(current);
         }
@@ -765,15 +837,19 @@
   ondragleave={handleDragLeave}
   ondrop={handleDrop}
   role="region"
-  aria-label={t('catalog.ariaLabel')}
+  aria-label={t("catalog.ariaLabel")}
 >
   <!-- 全視窗檔案拖曳懸浮感應罩 (Drag & Drop Full-viewport Ambient Glow) -->
   {#if isDragOver}
     <div class="drag-drop-overlay">
       <div class="drag-drop-modal hairline-all font-mono">
-        <span class="material-symbols-outlined drag-drop-icon">cloud_upload</span>
-        <h3 class="drag-drop-title font-headline">{t('catalog.dragDropTitle')}</h3>
-        <p class="drag-drop-desc">{t('catalog.dragDropDesc')}</p>
+        <span class="material-symbols-outlined drag-drop-icon"
+          >cloud_upload</span
+        >
+        <h3 class="drag-drop-title font-headline">
+          {t("catalog.dragDropTitle")}
+        </h3>
+        <p class="drag-drop-desc">{t("catalog.dragDropDesc")}</p>
       </div>
     </div>
   {/if}
@@ -782,143 +858,186 @@
   {#if photos.length > 0}
     <header class="catalog-toolbar hairline-b font-mono">
       <div class="tool-group">
-        <span class="tool-title font-headline">{t('catalog.toolbarTitle')}</span>
+        <span class="tool-title font-headline">{t("catalog.toolbarTitle")}</span
+        >
         <span class="counter-badge">{photos.length} FRAMES</span>
         {#if flaggedCount > 0}
-          <span class="counter-badge amber">{t('catalog.pickedCount', { count: flaggedCount })}</span>
+          <span class="counter-badge amber"
+            >{t("catalog.pickedCount", { count: flaggedCount })}</span
+          >
         {/if}
       </div>
 
       <div class="tool-group actions">
         <!-- Vim Keyboard Shortcuts Hint: 在純觸控環境隱藏，外接鍵盤時動態點亮 -->
         {#if showKeyboardHints}
-        <div class="vim-nav-indicator hairline-all" title={t('catalog.vimHintTitle')}>
-          <span class="material-symbols-outlined" style="font-size: 13px; color: var(--amber-highlight);">keyboard</span>
-          <span class="key-cap">HJKL</span>
-          <span class="key-desc">{t('catalog.keyMove')}</span>
-          <span class="key-sep">·</span>
-          <span class="key-cap">P</span>
-          <span class="key-desc">{t('catalog.keyPick')}</span>
-          <span class="key-sep">·</span>
-          <span class="key-cap">Space</span>
-          <span class="key-desc">{t('catalog.keyQuickLook')}</span>
-          <span class="key-sep">·</span>
-          <span class="key-cap">Del</span>
-          <span class="key-desc">{t('catalog.keyExclude')}</span>
-          <span class="key-sep">·</span>
-          <span class="key-cap">Enter</span>
-          <span class="key-desc">{t('catalog.keyRetouch')}</span>
-        </div>
+          <div
+            class="vim-nav-indicator hairline-all"
+            title={t("catalog.vimHintTitle")}
+          >
+            <span
+              class="material-symbols-outlined"
+              style="font-size: 13px; color: var(--amber-highlight);"
+              >keyboard</span
+            >
+            <span class="key-cap">HJKL</span>
+            <span class="key-desc">{t("catalog.keyMove")}</span>
+            <span class="key-sep">·</span>
+            <span class="key-cap">P</span>
+            <span class="key-desc">{t("catalog.keyPick")}</span>
+            <span class="key-sep">·</span>
+            <span class="key-cap">Space</span>
+            <span class="key-desc">{t("catalog.keyQuickLook")}</span>
+            <span class="key-sep">·</span>
+            <span class="key-cap">Del</span>
+            <span class="key-desc">{t("catalog.keyExclude")}</span>
+            <span class="key-sep">·</span>
+            <span class="key-cap">Enter</span>
+            <span class="key-desc">{t("catalog.keyRetouch")}</span>
+          </div>
         {/if}
 
         <!-- Directory & Ingestion Controls -->
         {#if onPickGallery}
-          <button 
-            type="button" 
-            class="tool-btn" 
-            onclick={onPickGallery} 
-            title={t('catalog.pickGalleryTitle')}
+          <button
+            type="button"
+            class="tool-btn"
+            onclick={onPickGallery}
+            title={t("catalog.pickGalleryTitle")}
           >
-            <span class="material-symbols-outlined" style="font-size: 14px;">photo_library</span>
-            <span>{t('catalog.pickGallery')}</span>
+            <span class="material-symbols-outlined" style="font-size: 14px;"
+              >photo_library</span
+            >
+            <span>{t("catalog.pickGallery")}</span>
           </button>
         {/if}
 
         {#if onAppendGallery}
-          <button 
-            type="button" 
-            class="tool-btn" 
-            onclick={onAppendGallery} 
-            title={t('catalog.appendGalleryTitle')}
+          <button
+            type="button"
+            class="tool-btn"
+            onclick={onAppendGallery}
+            title={t("catalog.appendGalleryTitle")}
           >
-            <span class="material-symbols-outlined" style="font-size: 14px;">add_photo_alternate</span>
-            <span>{t('catalog.appendGallery')}</span>
+            <span class="material-symbols-outlined" style="font-size: 14px;"
+              >add_photo_alternate</span
+            >
+            <span>{t("catalog.appendGallery")}</span>
           </button>
         {/if}
 
-        <button 
-          type="button" 
-          class="tool-btn" 
-          onclick={onPickDirectory} 
-          title={t('catalog.changeDirTitle')}
+        <button
+          type="button"
+          class="tool-btn"
+          onclick={onPickDirectory}
+          title={t("catalog.changeDirTitle")}
         >
-          <span class="material-symbols-outlined" style="font-size: 14px;">folder_open</span>
-          <span>{t('catalog.changeDir')}</span>
+          <span class="material-symbols-outlined" style="font-size: 14px;"
+            >folder_open</span
+          >
+          <span>{t("catalog.changeDir")}</span>
         </button>
 
         {#if onAppendDirectory}
-          <button 
-            type="button" 
-            class="tool-btn" 
-            onclick={onAppendDirectory} 
-            title={t('catalog.appendDirTitle')}
+          <button
+            type="button"
+            class="tool-btn"
+            onclick={onAppendDirectory}
+            title={t("catalog.appendDirTitle")}
           >
-            <span class="material-symbols-outlined" style="font-size: 14px;">create_new_folder</span>
-            <span>{t('catalog.appendDir')}</span>
+            <span class="material-symbols-outlined" style="font-size: 14px;"
+              >create_new_folder</span
+            >
+            <span>{t("catalog.appendDir")}</span>
           </button>
         {/if}
 
         {#if onAppendFiles}
-          <button 
-            type="button" 
-            class="tool-btn" 
-            onclick={onAppendFiles} 
-            title={t('catalog.appendFilesTitle')}
+          <button
+            type="button"
+            class="tool-btn"
+            onclick={onAppendFiles}
+            title={t("catalog.appendFilesTitle")}
           >
-            <span class="material-symbols-outlined" style="font-size: 14px;">add_photo_alternate</span>
-            <span>{t('catalog.appendFiles')}</span>
+            <span class="material-symbols-outlined" style="font-size: 14px;"
+              >add_photo_alternate</span
+            >
+            <span>{t("catalog.appendFiles")}</span>
           </button>
         {/if}
 
         <!-- Flagging Controls -->
-        <button 
-          type="button" 
-          class="tool-btn" 
+        <button
+          type="button"
+          class="tool-btn"
           class:active={filterFlaggedOnly}
-          onclick={() => filterFlaggedOnly = !filterFlaggedOnly}
-          title={t('catalog.filterPickedTitle')}
+          onclick={() => (filterFlaggedOnly = !filterFlaggedOnly)}
+          title={t("catalog.filterPickedTitle")}
         >
-          <span class="material-symbols-outlined" style="font-size: 14px;">bookmark</span>
-          <span>{filterFlaggedOnly ? t('catalog.showAll') : t('catalog.pickedOnly')}</span>
+          <span class="material-symbols-outlined" style="font-size: 14px;"
+            >bookmark</span
+          >
+          <span
+            >{filterFlaggedOnly
+              ? t("catalog.showAll")
+              : t("catalog.pickedOnly")}</span
+          >
         </button>
 
-        <button type="button" class="tool-btn" onclick={selectAll} title={t('catalog.selectAllTitle')}>
-          <span class="material-symbols-outlined" style="font-size: 14px;">select_all</span>
-          <span>{t('catalog.selectAll')}</span>
+        <button
+          type="button"
+          class="tool-btn"
+          onclick={selectAll}
+          title={t("catalog.selectAllTitle")}
+        >
+          <span class="material-symbols-outlined" style="font-size: 14px;"
+            >select_all</span
+          >
+          <span>{t("catalog.selectAll")}</span>
         </button>
-        <button type="button" class="tool-btn" onclick={clearAllFlags} title={t('catalog.clearFlagsTitle')}>
-          <span class="material-symbols-outlined" style="font-size: 14px;">deselect</span>
-          <span>{t('catalog.clearFlags')}</span>
+        <button
+          type="button"
+          class="tool-btn"
+          onclick={clearAllFlags}
+          title={t("catalog.clearFlagsTitle")}
+        >
+          <span class="material-symbols-outlined" style="font-size: 14px;"
+            >deselect</span
+          >
+          <span>{t("catalog.clearFlags")}</span>
         </button>
 
         <!-- RAW / JPEG Format Filter Selector -->
-        <div class="density-switch format-filter-switch hairline-all font-mono" style="font-size: 11px;">
-          <button 
-            type="button" 
-            class="density-btn" 
-            class:active={formatFilter === 'all'}
-            onclick={() => formatFilter = 'all'}
-            title={t('catalog.formatAllTitle')}
+        <div
+          class="density-switch format-filter-switch hairline-all font-mono"
+          style="font-size: 11px;"
+        >
+          <button
+            type="button"
+            class="density-btn"
+            class:active={formatFilter === "all"}
+            onclick={() => (formatFilter = "all")}
+            title={t("catalog.formatAllTitle")}
             style="padding: 0 8px; width: auto;"
           >
-            {t('catalog.formatAll')}
+            {t("catalog.formatAll")}
           </button>
-          <button 
-            type="button" 
-            class="density-btn" 
-            class:active={formatFilter === 'raw'}
-            onclick={() => formatFilter = 'raw'}
-            title={t('catalog.formatRawTitle')}
+          <button
+            type="button"
+            class="density-btn"
+            class:active={formatFilter === "raw"}
+            onclick={() => (formatFilter = "raw")}
+            title={t("catalog.formatRawTitle")}
             style="padding: 0 8px; width: auto;"
           >
             RAW
           </button>
-          <button 
-            type="button" 
-            class="density-btn" 
-            class:active={formatFilter === 'jpeg'}
-            onclick={() => formatFilter = 'jpeg'}
-            title={t('catalog.formatJpgTitle')}
+          <button
+            type="button"
+            class="density-btn"
+            class:active={formatFilter === "jpeg"}
+            onclick={() => (formatFilter = "jpeg")}
+            title={t("catalog.formatJpgTitle")}
             style="padding: 0 8px; width: auto;"
           >
             JPG
@@ -927,32 +1046,38 @@
 
         <!-- Grid Density Selector -->
         <div class="density-switch grid-density-switch hairline-all">
-          <button 
-            type="button" 
-            class="density-btn" 
-            class:active={gridDensity === 'small'}
-            onclick={() => gridDensity = 'small'}
-            title={t('catalog.gridDenseTitle')}
+          <button
+            type="button"
+            class="density-btn"
+            class:active={gridDensity === "small"}
+            onclick={() => (gridDensity = "small")}
+            title={t("catalog.gridDenseTitle")}
           >
-            <span class="material-symbols-outlined" style="font-size: 14px;">grid_on</span>
+            <span class="material-symbols-outlined" style="font-size: 14px;"
+              >grid_on</span
+            >
           </button>
-          <button 
-            type="button" 
-            class="density-btn" 
-            class:active={gridDensity === 'medium'}
-            onclick={() => gridDensity = 'medium'}
-            title={t('catalog.gridStandardTitle')}
+          <button
+            type="button"
+            class="density-btn"
+            class:active={gridDensity === "medium"}
+            onclick={() => (gridDensity = "medium")}
+            title={t("catalog.gridStandardTitle")}
           >
-            <span class="material-symbols-outlined" style="font-size: 14px;">grid_view</span>
+            <span class="material-symbols-outlined" style="font-size: 14px;"
+              >grid_view</span
+            >
           </button>
-          <button 
-            type="button" 
-            class="density-btn" 
-            class:active={gridDensity === 'large'}
-            onclick={() => gridDensity = 'large'}
-            title={t('catalog.gridLargeTitle')}
+          <button
+            type="button"
+            class="density-btn"
+            class:active={gridDensity === "large"}
+            onclick={() => (gridDensity = "large")}
+            title={t("catalog.gridLargeTitle")}
           >
-            <span class="material-symbols-outlined" style="font-size: 14px;">splitscreen</span>
+            <span class="material-symbols-outlined" style="font-size: 14px;"
+              >splitscreen</span
+            >
           </button>
         </div>
 
@@ -961,10 +1086,14 @@
             type="button"
             class="tool-btn key-guide-badge"
             onclick={onOpenVault}
-            title={t('catalog.noKeyTitle')}
+            title={t("catalog.noKeyTitle")}
           >
-            <span class="material-symbols-outlined" style="font-size: 14px; color: var(--amber-highlight);">vpn_key_alert</span>
-            <span class="badge-text amber">{t('catalog.noKey')}</span>
+            <span
+              class="material-symbols-outlined"
+              style="font-size: 14px; color: var(--amber-highlight);"
+              >vpn_key_alert</span
+            >
+            <span class="badge-text amber">{t("catalog.noKey")}</span>
           </button>
         {/if}
       </div>
@@ -972,18 +1101,18 @@
   {/if}
 
   <!-- MAIN GRID BODY -->
-  <div 
-    bind:this={gridContainerElement} 
+  <div
+    bind:this={gridContainerElement}
     class="catalog-grid-container custom-scroll"
     class:swipe-selecting={isSwipeSelecting}
   >
     {#if displayedPhotos.length > 0}
       <div bind:this={gridElement} class="film-grid {gridDensity}">
-        {#each displayedPhotos as photo (photo.id + '_' + (photo.gradedThumbnail ? 'graded' : 'raw'))}
-          <div 
+        {#each displayedPhotos as photo (photo.id + "_" + (photo.gradedThumbnail ? "graded" : "raw"))}
+          <div
             id={`film-card-${photo.id}`}
             data-photo-id={photo.id}
-            class="film-card hairline-all" 
+            class="film-card hairline-all"
             class:selected={activePhoto?.id === photo.id}
             class:batch-selected={selectedBatchIds.includes(photo.id)}
             class:flagged={photo.flagged}
@@ -999,7 +1128,7 @@
               onOpenRetouch(photo);
             }}
             onkeydown={(e) => {
-              if (e.key === 'Enter') onOpenRetouch(photo);
+              if (e.key === "Enter") onOpenRetouch(photo);
             }}
           >
             <!-- 35mm Film Top Sprocket Bar -->
@@ -1027,11 +1156,11 @@
                   <span class="material-symbols-outlined">photo_camera</span>
                 </div>
               {/if}
-              
+
               <!-- Multi-Select Checkbox Floating on Top-Left -->
               {#if isMultiSelectMode}
-                <div 
-                  class="batch-checkbox" 
+                <div
+                  class="batch-checkbox"
                   class:checked={selectedBatchIds.includes(photo.id)}
                   role="button"
                   tabindex="0"
@@ -1041,58 +1170,69 @@
                     if (selectedBatchIds.length === 0) exitMultiSelect();
                   }}
                   onkeydown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
+                    if (e.key === "Enter" || e.key === " ") {
                       e.stopPropagation();
                       toggleBatchSelect(photo.id);
                       if (selectedBatchIds.length === 0) exitMultiSelect();
                     }
                   }}
-                  title={selectedBatchIds.includes(photo.id) ? t('catalog.deselectPhotoTitle') : t('catalog.selectPhotoTitle')}
+                  title={selectedBatchIds.includes(photo.id)
+                    ? t("catalog.deselectPhotoTitle")
+                    : t("catalog.selectPhotoTitle")}
                 >
                   <span class="material-symbols-outlined">
-                    {selectedBatchIds.includes(photo.id) ? 'check_circle' : 'radio_button_unchecked'}
+                    {selectedBatchIds.includes(photo.id)
+                      ? "check_circle"
+                      : "radio_button_unchecked"}
                   </span>
                 </div>
               {:else if onRemovePhoto}
                 <!-- Quick Exclude Button Floating on Top-Left -->
-                <button 
-                  type="button" 
-                  class="card-remove-btn" 
+                <button
+                  type="button"
+                  class="card-remove-btn"
                   ontouchstart={(e) => e.stopPropagation()}
                   ontouchend={(e) => e.stopPropagation()}
                   onclick={(e) => {
                     e.stopPropagation();
                     onRemovePhoto(photo);
                   }}
-                  title={t('catalog.excludePhotoTitle')}
+                  title={t("catalog.excludePhotoTitle")}
                 >
                   <span class="material-symbols-outlined">close</span>
                 </button>
               {/if}
 
               <!-- Quick Flag Button Floating on Top-Right -->
-              <button 
-                type="button" 
-                class="flag-btn" 
+              <button
+                type="button"
+                class="flag-btn"
                 class:active={photo.flagged}
                 ontouchstart={(e) => e.stopPropagation()}
                 ontouchend={(e) => e.stopPropagation()}
                 onclick={(e) => toggleFlag(photo, e)}
-                title={t('catalog.pickPhotoTitle')}
+                title={t("catalog.pickPhotoTitle")}
               >
                 <span class="material-symbols-outlined">
-                  {photo.flagged ? 'bookmark' : 'bookmark_border'}
+                  {photo.flagged ? "bookmark" : "bookmark_border"}
                 </span>
               </button>
 
               <!-- Applied Profile Pill (僅在有套用非預設風格或挑選時呈現) -->
-              {#if photo.appliedProfile && photo.appliedProfile !== 'Profile_00_StandardNatural'}
+              {#if photo.appliedProfile && photo.appliedProfile !== "Profile_00_StandardNatural"}
                 <div class="applied-profile-pill font-mono">
-                  <span class="profile-dot" style:background="var(--amber-highlight)"></span>
+                  <span
+                    class="profile-dot"
+                    style:background="var(--amber-highlight)"
+                  ></span>
                   <span class="truncate">{photo.appliedProfile}</span>
-                  {#if photo.sceneTag && photo.sceneTag !== '本機相簿幀'}
+                  {#if photo.sceneTag && photo.sceneTag !== "本機相簿幀"}
                     <span style="opacity: 0.6; margin: 0 2px;">·</span>
-                    <span class="truncate" style="color: var(--amber-highlight);">{photo.sceneTag}</span>
+                    <span
+                      class="truncate"
+                      style="color: var(--amber-highlight);"
+                      >{photo.sceneTag}</span
+                    >
                   {/if}
                 </div>
               {/if}
@@ -1110,24 +1250,40 @@
             <!-- Footer Meta Bar -->
             <div class="film-card-footer font-mono">
               <span class="filename-text truncate">
-                {#if photo.formatType === 'pair'}
-                  <span class="format-tag-inline pair" title={t('catalog.formatPairTitle')}>RAW+JPG</span>
-                {:else if photo.formatType === 'raw'}
-                  <span class="format-tag-inline raw" title={t('catalog.formatRawBadgeTitle')}>RAW</span>
-                {:else if photo.formatType === 'jpeg'}
-                  <span class="format-tag-inline jpg" title={t('catalog.formatJpgBadgeTitle')}>JPG</span>
+                {#if photo.formatType === "pair"}
+                  <span
+                    class="format-tag-inline pair"
+                    title={t("catalog.formatPairTitle")}>RAW+JPG</span
+                  >
+                {:else if photo.formatType === "raw"}
+                  <span
+                    class="format-tag-inline raw"
+                    title={t("catalog.formatRawBadgeTitle")}>RAW</span
+                  >
+                {:else if photo.formatType === "jpeg"}
+                  <span
+                    class="format-tag-inline jpg"
+                    title={t("catalog.formatJpgBadgeTitle")}>JPG</span
+                  >
                 {/if}
                 {photo.filename}
               </span>
               {#if showKeyboardHints}
-                <span class="hint-dblclick">{t('catalog.dblClickHint')}</span>
+                <span class="hint-dblclick">{t("catalog.dblClickHint")}</span>
               {:else if isMultiSelectMode}
-                <span class="hint-dblclick" class:amber={selectedBatchIds.includes(photo.id)}>
-                  {selectedBatchIds.includes(photo.id) ? t('catalog.touchSelected') : t('catalog.touchTapOrSwipe')}
+                <span
+                  class="hint-dblclick"
+                  class:amber={selectedBatchIds.includes(photo.id)}
+                >
+                  {selectedBatchIds.includes(photo.id)
+                    ? t("catalog.touchSelected")
+                    : t("catalog.touchTapOrSwipe")}
                 </span>
               {:else}
                 <span class="hint-dblclick" class:amber={photo.flagged}>
-                  {photo.flagged ? t('catalog.touchPicked') : t('catalog.touchTapOrHold')}
+                  {photo.flagged
+                    ? t("catalog.touchPicked")
+                    : t("catalog.touchTapOrHold")}
                 </span>
               {/if}
             </div>
@@ -1136,11 +1292,16 @@
       </div>
     {:else if photos.length > 0 && filterFlaggedOnly}
       <div class="catalog-empty-box hairline-all font-mono">
-        <span class="material-symbols-outlined empty-icon">bookmark_border</span>
-        <h4 class="empty-title">{t('catalog.emptyPickedTitle')}</h4>
-        <p class="empty-sub">{t('catalog.emptyPickedSub')}</p>
-        <button type="button" class="archival-btn-secondary" onclick={() => filterFlaggedOnly = false}>
-          {t('catalog.showAllRoll')}
+        <span class="material-symbols-outlined empty-icon">bookmark_border</span
+        >
+        <h4 class="empty-title">{t("catalog.emptyPickedTitle")}</h4>
+        <p class="empty-sub">{t("catalog.emptyPickedSub")}</p>
+        <button
+          type="button"
+          class="archival-btn-secondary"
+          onclick={() => (filterFlaggedOnly = false)}
+        >
+          {t("catalog.showAllRoll")}
         </button>
       </div>
     {:else}
@@ -1152,7 +1313,7 @@
             <div class="crest-halo"></div>
           </div>
 
-          <h2 class="hero-title font-headline">{t('catalog.heroTitle')}</h2>
+          <h2 class="hero-title font-headline">{t("catalog.heroTitle")}</h2>
           <p class="hero-tagline font-mono">SLIPKNOTTING ON HEAVEN'S DOOR</p>
 
           <!-- 核心拖放艙 (Curatorial Dropzone Pod) -->
@@ -1163,7 +1324,7 @@
             role="button"
             tabindex="0"
             onkeydown={(e) => {
-              if (e.key === 'Enter') {
+              if (e.key === "Enter") {
                 if (useGalleryAsPrimaryHero && onPickGallery) onPickGallery();
                 else onPickDirectory();
               }
@@ -1172,22 +1333,28 @@
             <div class="pod-icon-box">
               <span class="material-symbols-outlined pod-main-icon">
                 {isLoadingPhotos
-                  ? 'hourglass_top'
-                  : (useGalleryAsPrimaryHero ? 'photo_library' : 'folder_open')}
+                  ? "hourglass_top"
+                  : useGalleryAsPrimaryHero
+                    ? "photo_library"
+                    : "folder_open"}
               </span>
             </div>
             <div class="pod-meta-info">
               <div class="pod-headline font-headline">
                 {isLoadingPhotos
-                  ? t('catalog.heroLoading')
-                  : (useGalleryAsPrimaryHero ? t('catalog.heroPickGallery') : t('catalog.heroPrompt'))}
+                  ? t("catalog.heroLoading")
+                  : useGalleryAsPrimaryHero
+                    ? t("catalog.heroPickGallery")
+                    : t("catalog.heroPrompt")}
               </div>
               <div class="pod-formats">
-                {useGalleryAsPrimaryHero ? t('catalog.heroGallerySub') : t('catalog.heroSub')}
+                {useGalleryAsPrimaryHero
+                  ? t("catalog.heroGallerySub")
+                  : t("catalog.heroSub")}
               </div>
             </div>
             <div class="pod-action-hint">
-              <span>{t('catalog.heroPickRoll')}</span>
+              <span>{t("catalog.heroPickRoll")}</span>
             </div>
           </div>
 
@@ -1198,33 +1365,63 @@
               role="button"
               tabindex="0"
               onclick={() => onLoadCameraMount(cameraMounts[0])}
-              onkeydown={(e) => { if (e.key === 'Enter') onLoadCameraMount(cameraMounts[0]); }}
+              onkeydown={(e) => {
+                if (e.key === "Enter") onLoadCameraMount(cameraMounts[0]);
+              }}
             >
               <div class="camera-pod-left">
                 <span class="status-pulse-dot"></span>
-                <span class="material-symbols-outlined" style="font-size: 18px; color: #5eead4;">photo_camera</span>
-                <span class="camera-pod-name">{t('catalog.cameraDetected', { volume: cameraMounts[0].volume_name })}</span>
-                <span class="camera-pod-count">{t('catalog.cameraCount', { count: cameraMounts[0].file_count })}</span>
+                <span
+                  class="material-symbols-outlined"
+                  style="font-size: 18px; color: #5eead4;">photo_camera</span
+                >
+                <span class="camera-pod-name"
+                  >{t("catalog.cameraDetected", {
+                    volume: cameraMounts[0].volume_name,
+                  })}</span
+                >
+                <span class="camera-pod-count"
+                  >{t("catalog.cameraCount", {
+                    count: cameraMounts[0].file_count,
+                  })}</span
+                >
               </div>
-              <span class="camera-pod-action">{t('catalog.cameraOneClick')}</span>
+              <span class="camera-pod-action"
+                >{t("catalog.cameraOneClick")}</span
+              >
             </div>
           {/if}
 
           <!-- 次要動作列 -->
           <div class="hero-sub-actions font-mono">
-            <button type="button" class="hero-ghost-btn" onclick={onRefreshMounts}>
-              <span class="material-symbols-outlined" style="font-size: 15px;">cable</span>
-              <span>{t('catalog.rescanCamera')}</span>
+            <button
+              type="button"
+              class="hero-ghost-btn"
+              onclick={onRefreshMounts}
+              disabled={photoLibrary.isScanningMounts}
+            >
+              <span
+                class="material-symbols-outlined"
+                class:spin={photoLibrary.isScanningMounts}
+                style="font-size: 15px;"
+              >
+                {photoLibrary.isScanningMounts ? "sync" : "cable"}
+              </span>
+              <span>
+                {photoLibrary.isScanningMounts
+                  ? t("devices.scanning")
+                  : t("catalog.rescanCamera")}
+              </span>
             </button>
           </div>
 
           <!-- 系統工藝指標遙測條 (Curatorial Specifications) -->
           <div class="hero-specs-telemetry font-mono">
-            <span>{t('catalog.specDecode')}</span>
+            <span>{t("catalog.specDecode")}</span>
             <span class="spec-sep">/</span>
-            <span>{t('catalog.specWebgl')}</span>
+            <span>{t("catalog.specWebgl")}</span>
             <span class="spec-sep">/</span>
-            <span>{t('catalog.specLocal')}</span>
+            <span>{t("catalog.specLocal")}</span>
           </div>
         </div>
       </div>
@@ -1237,47 +1434,57 @@
       <div class="batch-bar-left">
         <span class="material-symbols-outlined batch-icon">checklist</span>
         <span class="batch-count-label">
-        {t('catalog.batchSelectedPrefix')} <strong>{selectedBatchIds.length}</strong> {t('catalog.batchSelectedSuffix')}
-        {#if isSwipeSelecting}
-          <span class="swipe-indicator">{t('catalog.swipeSelecting')}</span>
-        {/if}
-      </span>
+          {t("catalog.batchSelectedPrefix")}
+          <strong>{selectedBatchIds.length}</strong>
+          {t("catalog.batchSelectedSuffix")}
+          {#if isSwipeSelecting}
+            <span class="swipe-indicator">{t("catalog.swipeSelecting")}</span>
+          {/if}
+        </span>
       </div>
       <div class="batch-bar-actions">
-        <button 
-          type="button" 
-          class="batch-tool-btn primary" 
-          onclick={() => batchSetFlagged(true)} 
+        <button
+          type="button"
+          class="batch-tool-btn primary"
+          onclick={() => batchSetFlagged(true)}
           disabled={selectedBatchIds.length === 0}
-          title={t('catalog.batchFlagTitle')}
+          title={t("catalog.batchFlagTitle")}
         >
           <span class="material-symbols-outlined">bookmark</span>
-          <span>{t('catalog.batchFlag')}</span>
+          <span>{t("catalog.batchFlag")}</span>
         </button>
-        <button 
-          type="button" 
-          class="batch-tool-btn" 
-          onclick={() => batchSetFlagged(false)} 
+        <button
+          type="button"
+          class="batch-tool-btn"
+          onclick={() => batchSetFlagged(false)}
           disabled={selectedBatchIds.length === 0}
-          title={t('catalog.batchUnflagTitle')}
+          title={t("catalog.batchUnflagTitle")}
         >
           <span class="material-symbols-outlined">bookmark_remove</span>
-          <span>{t('catalog.batchUnflag')}</span>
+          <span>{t("catalog.batchUnflag")}</span>
         </button>
-        <button 
-          type="button" 
-          class="batch-tool-btn" 
-          onclick={selectedBatchIds.length === displayedPhotos.length ? deselectAllBatch : selectAllBatch}
+        <button
+          type="button"
+          class="batch-tool-btn"
+          onclick={selectedBatchIds.length === displayedPhotos.length
+            ? deselectAllBatch
+            : selectAllBatch}
         >
           <span class="material-symbols-outlined">
-            {selectedBatchIds.length === displayedPhotos.length ? 'deselect' : 'select_all'}
+            {selectedBatchIds.length === displayedPhotos.length
+              ? "deselect"
+              : "select_all"}
           </span>
-          <span>{selectedBatchIds.length === displayedPhotos.length ? t('catalog.deselectAll') : t('catalog.selectAll')}</span>
+          <span
+            >{selectedBatchIds.length === displayedPhotos.length
+              ? t("catalog.deselectAll")
+              : t("catalog.selectAll")}</span
+          >
         </button>
         {#if onBatchRemovePhotos}
-          <button 
-            type="button" 
-            class="batch-tool-btn danger" 
+          <button
+            type="button"
+            class="batch-tool-btn danger"
             onclick={() => {
               if (onBatchRemovePhotos) {
                 onBatchRemovePhotos([...selectedBatchIds]);
@@ -1285,18 +1492,18 @@
               }
             }}
             disabled={selectedBatchIds.length === 0}
-            title={t('catalog.batchExcludeTitle')}
+            title={t("catalog.batchExcludeTitle")}
           >
             <span class="material-symbols-outlined">delete_sweep</span>
-            <span>{t('catalog.batchExclude', { count: selectedBatchIds.length })}</span>
+            <span
+              >{t("catalog.batchExclude", {
+                count: selectedBatchIds.length,
+              })}</span
+            >
           </button>
         {/if}
-        <button 
-          type="button" 
-          class="batch-done-btn" 
-          onclick={exitMultiSelect}
-        >
-          <span>{t('catalog.done')}</span>
+        <button type="button" class="batch-done-btn" onclick={exitMultiSelect}>
+          <span>{t("catalog.done")}</span>
         </button>
       </div>
     </div>
@@ -1304,10 +1511,10 @@
 </div>
 
 <!-- Quick Look Instant Fullscreen Preview Modal -->
-<QuickLookModal 
+<QuickLookModal
   bind:isOpen={isQuickLookOpen}
   photo={activePhoto}
-  onClose={() => isQuickLookOpen = false}
+  onClose={() => (isQuickLookOpen = false)}
   onToggleFlag={(p) => toggleFlag(p)}
   onNext={selectNextPhoto}
   onPrev={selectPrevPhoto}
@@ -1427,7 +1634,11 @@
 
   /* STEP 1 HIGHLIGHT BUTTON */
   .step-btn-highlight {
-    background: linear-gradient(135deg, var(--amber-highlight), #d48b3b) !important;
+    background: linear-gradient(
+      135deg,
+      var(--amber-highlight),
+      #d48b3b
+    ) !important;
     color: #121214 !important;
     font-weight: 600 !important;
     box-shadow: 0 0 12px rgba(226, 157, 82, 0.25);
@@ -1530,7 +1741,9 @@
 
   .film-card.selected {
     border-color: var(--amber-highlight);
-    box-shadow: 0 0 0 1px var(--amber-highlight), 0 8px 24px rgba(0, 0, 0, 0.6);
+    box-shadow:
+      0 0 0 1px var(--amber-highlight),
+      0 8px 24px rgba(0, 0, 0, 0.6);
   }
 
   .film-card.flagged {
@@ -1539,7 +1752,9 @@
 
   .film-card.batch-selected {
     border-color: var(--amber-highlight) !important;
-    box-shadow: 0 0 0 2px var(--amber-highlight), 0 8px 24px rgba(0, 0, 0, 0.7);
+    box-shadow:
+      0 0 0 2px var(--amber-highlight),
+      0 8px 24px rgba(0, 0, 0, 0.7);
   }
 
   /* MULTI-SELECT CHECKBOX & FLOATING BATCH BAR */
@@ -1587,7 +1802,9 @@
     border: 1px solid var(--amber-highlight);
     border-radius: var(--radius-md);
     padding: 8px 14px;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(226, 157, 82, 0.3);
+    box-shadow:
+      0 12px 36px rgba(0, 0, 0, 0.85),
+      0 0 0 1px rgba(226, 157, 82, 0.3);
     width: min(94%, 580px);
     animation: slideUpBatch 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -1633,8 +1850,12 @@
   }
 
   @keyframes pulseSwipe {
-    from { opacity: 0.6; }
-    to { opacity: 1; }
+    from {
+      opacity: 0.6;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   .catalog-grid-container.swipe-selecting {
@@ -1945,8 +2166,12 @@
   }
 
   @keyframes fadeInOverlay {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   .drag-drop-modal {
@@ -1955,7 +2180,9 @@
     border: 2px dashed var(--amber-highlight);
     border-radius: var(--radius-md);
     text-align: center;
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.8), 0 0 32px rgba(226, 157, 82, 0.2);
+    box-shadow:
+      0 16px 48px rgba(0, 0, 0, 0.8),
+      0 0 32px rgba(226, 157, 82, 0.2);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1969,8 +2196,12 @@
   }
 
   @keyframes floatIcon {
-    from { transform: translateY(0); }
-    to { transform: translateY(-6px); }
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(-6px);
+    }
   }
 
   .drag-drop-title {
@@ -2027,15 +2258,25 @@
     position: absolute;
     inset: -12px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(226, 157, 82, 0.22) 0%, transparent 70%);
+    background: radial-gradient(
+      circle,
+      rgba(226, 157, 82, 0.22) 0%,
+      transparent 70%
+    );
     z-index: 1;
     pointer-events: none;
     animation: pulseHalo 3s infinite ease-in-out alternate;
   }
 
   @keyframes pulseHalo {
-    from { transform: scale(0.9); opacity: 0.6; }
-    to { transform: scale(1.15); opacity: 1; }
+    from {
+      transform: scale(0.9);
+      opacity: 0.6;
+    }
+    to {
+      transform: scale(1.15);
+      opacity: 1;
+    }
   }
 
   .hero-title {
@@ -2083,7 +2324,9 @@
     border-color: var(--amber-highlight);
     background-color: var(--surface-elevated);
     transform: translateY(-2px);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 20px rgba(226, 157, 82, 0.12);
+    box-shadow:
+      0 16px 40px rgba(0, 0, 0, 0.6),
+      0 0 20px rgba(226, 157, 82, 0.12);
   }
 
   .hero-dropzone-pod.loading {
@@ -2189,8 +2432,12 @@
   }
 
   @keyframes pulseDot {
-    from { opacity: 0.5; }
-    to { opacity: 1; }
+    from {
+      opacity: 0.5;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   .camera-pod-name {

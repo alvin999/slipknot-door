@@ -1,11 +1,18 @@
 <script lang="ts">
-  import { IngestionService, type CameraMountInfo } from '$lib/services/ingestionService';
-  import { KeyVaultService } from '$lib/services/keyVaultService';
-  import { ModelDiscoveryService, PROVIDER_DEFAULT_MODELS } from '$lib/services/modelDiscoveryService';
-  import type { AiProviderId } from '$lib/services/ai/types';
-  import { aiPipeline } from '$lib/stores/aiPipeline.svelte';
-  import type { AiScopePreferences } from '$lib/types/photo';
-  import { t, type TranslationKey } from '$lib/i18n';
+  import {
+    IngestionService,
+    type CameraMountInfo,
+  } from "$lib/services/ingestionService";
+  import { KeyVaultService } from "$lib/services/keyVaultService";
+  import {
+    ModelDiscoveryService,
+    PROVIDER_DEFAULT_MODELS,
+  } from "$lib/services/modelDiscoveryService";
+  import type { AiProviderId } from "$lib/services/ai/types";
+  import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
+  import type { AiScopePreferences } from "$lib/types/photo";
+  import { photoLibrary } from "$lib/stores/photoLibrary.svelte";
+  import { t, type TranslationKey } from "$lib/i18n";
 
   interface Props {
     cameraMounts: CameraMountInfo[];
@@ -15,6 +22,8 @@
     onRefreshMounts: () => void;
     onOpenVault: () => void;
     onLoadMount?: (mount: CameraMountInfo) => void;
+    onAppendMount?: (mount: CameraMountInfo) => void;
+    onRescanSingleMount?: (mount: CameraMountInfo) => void;
     onPickDirectory?: () => void;
     onGoToCatalog?: () => void;
     onGoToRetouch?: () => void;
@@ -28,82 +37,111 @@
     onRefreshMounts,
     onOpenVault,
     onLoadMount,
+    onAppendMount,
+    onRescanSingleMount,
     onPickDirectory,
     onGoToCatalog,
-    onGoToRetouch
+    onGoToRetouch,
   }: Props = $props();
 
-  let autoPolling = $state<boolean>(true);
   let showWebSandboxDetails = $state<boolean>(false);
+  let showTroubleshoot = $state<boolean>(false);
   let isWebMode = $derived(!IngestionService.isTauri());
+  let recentDirs = $derived(IngestionService.getRecentDirectories());
 
-  const SCOPE_ITEMS: { key: keyof AiScopePreferences; labelKey: TranslationKey }[] = [
-    { key: 'lutProfile', labelKey: 'devices.scopeLutProfile' },
-    { key: 'tone', labelKey: 'devices.scopeTone' },
-    { key: 'whiteBalance', labelKey: 'devices.scopeWhiteBalance' },
-    { key: 'filmPhysics', labelKey: 'devices.scopeFilmPhysics' },
-    { key: 'splitToning', labelKey: 'devices.scopeSplitToning' },
-    { key: 'filmTexture', labelKey: 'devices.scopeFilmTexture' },
-    { key: 'crop', labelKey: 'devices.scopeCrop' },
-    { key: 'keystone', labelKey: 'devices.scopeKeystone' },
+  function getProtocolBadge(mount: CameraMountInfo): string {
+    if (mount.is_custom || mount.protocol === "custom") return "自訂路徑";
+    if (mount.protocol === "mtp") return "MTP 相機";
+    if (mount.protocol === "ptp") return "PTP 相機";
+    if (mount.is_camera) return t("devices.tagDcim");
+    return t("devices.tagExternalDisk");
+  }
+
+  const SCOPE_ITEMS: {
+    key: keyof AiScopePreferences;
+    labelKey: TranslationKey;
+  }[] = [
+    { key: "lutProfile", labelKey: "devices.scopeLutProfile" },
+    { key: "tone", labelKey: "devices.scopeTone" },
+    { key: "whiteBalance", labelKey: "devices.scopeWhiteBalance" },
+    { key: "filmPhysics", labelKey: "devices.scopeFilmPhysics" },
+    { key: "splitToning", labelKey: "devices.scopeSplitToning" },
+    { key: "filmTexture", labelKey: "devices.scopeFilmTexture" },
+    { key: "crop", labelKey: "devices.scopeCrop" },
+    { key: "keystone", labelKey: "devices.scopeKeystone" },
   ];
 
   const DEVICE_PROVIDERS: { id: AiProviderId; label: string }[] = [
-    { id: 'gemini', label: 'Google Gemini' },
-    { id: 'openai', label: 'OpenAI' },
-    { id: 'anthropic', label: 'Anthropic Claude' },
-    { id: 'groq', label: 'Groq Cloud' },
-    { id: 'openrouter', label: 'OpenRouter' },
-    { id: 'ollama', label: t('devices.ollamaLocal') },
+    { id: "gemini", label: "Google Gemini" },
+    { id: "openai", label: "OpenAI" },
+    { id: "anthropic", label: "Anthropic Claude" },
+    { id: "groq", label: "Groq Cloud" },
+    { id: "openrouter", label: "OpenRouter" },
+    { id: "ollama", label: t("devices.ollamaLocal") },
   ];
 
-  function getModelsForProvider(provider: string, currentId: string, visionOnly = false): { id: string; displayName: string }[] {
-    const prov = (provider as AiProviderId) || 'gemini';
+  function getModelsForProvider(
+    provider: string,
+    currentId: string,
+    visionOnly = false,
+  ): { id: string; displayName: string }[] {
+    const prov = (provider as AiProviderId) || "gemini";
     const raw = ModelDiscoveryService.getCachedModels(prov);
     const filtered = visionOnly ? raw.filter((m) => m.isVisionCapable) : raw;
     const cached = (filtered.length > 0 ? filtered : raw).map((m) => ({
       id: m.id,
-      displayName: m.displayName || m.id
+      displayName: m.displayName || m.id,
     }));
     const fallback = visionOnly
-      ? (PROVIDER_DEFAULT_MODELS[prov]?.vision || 'gemini-2.5-flash')
-      : (PROVIDER_DEFAULT_MODELS[prov]?.text || 'llama-3.3-70b-versatile');
+      ? PROVIDER_DEFAULT_MODELS[prov]?.vision || "gemini-2.5-flash"
+      : PROVIDER_DEFAULT_MODELS[prov]?.text || "llama-3.3-70b-versatile";
     const targetId = currentId || fallback;
     if (cached.some((m) => m.id === targetId)) return cached;
     return [{ id: targetId, displayName: targetId }, ...cached];
   }
 
-  function formatVaultMode(status: { exists: boolean; mode: string | null }): string {
-    if (!status.exists) return t('devices.keyNotSet');
-    if (status.mode === 'password') return t('devices.keyModePassword');
-    if (status.mode === 'transparent') return t('devices.keyModeTransparent');
-    return t('devices.keyModePlain');
+  function formatVaultMode(status: {
+    exists: boolean;
+    mode: string | null;
+  }): string {
+    if (!status.exists) return t("devices.keyNotSet");
+    if (status.mode === "password") return t("devices.keyModePassword");
+    if (status.mode === "transparent") return t("devices.keyModeTransparent");
+    return t("devices.keyModePlain");
   }
 </script>
 
 <div class="devices-viewport">
   <header class="devices-toolbar hairline-b font-mono">
     <div class="header-left">
-      <span class="tool-title font-headline">{t('devices.headerTitle')}</span>
+      <span class="tool-title font-headline">{t("devices.headerTitle")}</span>
       <span class="counter-badge">{cameraMounts.length} CONNECTED</span>
     </div>
     <div class="header-right">
-      {#if !isWebMode}
-        <button 
-          type="button" 
-          class="tool-btn" 
-          onclick={onRefreshMounts}
-          disabled={isScanningMounts}
+      <button
+        type="button"
+        class="tool-btn"
+        onclick={onRefreshMounts}
+        disabled={isScanningMounts}
+      >
+        <span
+          class="material-symbols-outlined"
+          class:spin={isScanningMounts}
+          style="font-size: 15px;"
         >
-          <span class="material-symbols-outlined" class:spin={isScanningMounts} style="font-size: 15px;">
-            sync
-          </span>
-          <span>{isScanningMounts ? t('devices.scanning') : t('devices.rescanMounts')}</span>
-        </button>
-      {/if}
+          sync
+        </span>
+        <span
+          >{isScanningMounts
+            ? t("devices.scanning")
+            : t("devices.rescanMounts")}</span
+        >
+      </button>
       <button type="button" class="tool-btn" onclick={onOpenVault}>
-        <span class="material-symbols-outlined" style="font-size: 15px;">vpn_key</span>
-        <span>{t('devices.manageKeys')}</span>
+        <span class="material-symbols-outlined" style="font-size: 15px;"
+          >vpn_key</span
+        >
+        <span>{t("devices.manageKeys")}</span>
       </button>
     </div>
   </header>
@@ -115,8 +153,12 @@
         <div class="web-compact-banner hairline-all font-mono">
           <div class="web-banner-top">
             <div class="web-banner-info">
-              <span class="material-symbols-outlined" style="font-size: 18px; color: var(--amber-highlight);">folder_open</span>
-              <span>{t('devices.webSandboxBanner')}</span>
+              <span
+                class="material-symbols-outlined"
+                style="font-size: 18px; color: var(--amber-highlight);"
+                >folder_open</span
+              >
+              <span>{t("devices.webSandboxBanner")}</span>
             </div>
             <div class="web-banner-actions">
               <button
@@ -124,18 +166,24 @@
                 class="tool-btn subtle"
                 onclick={() => (showWebSandboxDetails = !showWebSandboxDetails)}
               >
-                {showWebSandboxDetails ? t('devices.collapseHelp') : t('devices.sandboxHelp')}
+                {showWebSandboxDetails
+                  ? t("devices.collapseHelp")
+                  : t("devices.sandboxHelp")}
               </button>
               {#if onPickDirectory}
-                <button type="button" class="archival-btn-primary compact-load" onclick={onPickDirectory}>
-                  {t('devices.openDir')}
+                <button
+                  type="button"
+                  class="archival-btn-primary compact-load"
+                  onclick={onPickDirectory}
+                >
+                  {t("devices.openDir")}
                 </button>
               {/if}
             </div>
           </div>
           {#if showWebSandboxDetails}
             <p class="web-banner-detail font-body">
-              {@html t('devices.webSandboxDesc')}
+              {@html t("devices.webSandboxDesc")}
             </p>
           {/if}
         </div>
@@ -145,28 +193,42 @@
       <div class="status-section hairline-all">
         <div class="section-top font-mono">
           <div class="status-indicator-box">
-            <span class="material-symbols-outlined" style="font-size: 18px; color: var(--amber-highlight);">psychology</span>
-            <span class="section-heading font-headline">{t('devices.aiEngineHeading')}</span>
+            <span
+              class="material-symbols-outlined"
+              style="font-size: 18px; color: var(--amber-highlight);"
+              >psychology</span
+            >
+            <span class="section-heading font-headline"
+              >{t("devices.aiEngineHeading")}</span
+            >
           </div>
-          <span class="hint-pill">{t('devices.syncHint')}</span>
+          <span class="hint-pill">{t("devices.syncHint")}</span>
         </div>
 
         <div class="ai-settings-grid font-mono">
           <!-- Vision Engine + Temperature -->
           <div class="ai-setting-block hairline-all">
             <div class="setting-block-head">
-              <span class="setting-title">{t('devices.visionEngineTitle')}</span>
-              <span class="temp-badge">Temp {aiPipeline.visionTemperature.toFixed(2)}</span>
+              <span class="setting-title">{t("devices.visionEngineTitle")}</span
+              >
+              <span class="temp-badge"
+                >Temp {aiPipeline.visionTemperature.toFixed(2)}</span
+              >
             </div>
             <div class="provider-model-row">
               <select
                 class="compact-select"
                 value={aiPipeline.visionProvider}
                 onchange={(e) => {
-                  const prov = (e.currentTarget.value as AiProviderId) || 'gemini';
-                  const fallback = PROVIDER_DEFAULT_MODELS[prov]?.vision || 'gemini-2.5-flash';
+                  const prov =
+                    (e.currentTarget.value as AiProviderId) || "gemini";
+                  const fallback =
+                    PROVIDER_DEFAULT_MODELS[prov]?.vision || "gemini-2.5-flash";
                   const list = getModelsForProvider(prov, fallback, true);
-                  aiPipeline.setVisionEngineSelection(prov, list[0]?.id ?? fallback);
+                  aiPipeline.setVisionEngineSelection(
+                    prov,
+                    list[0]?.id ?? fallback,
+                  );
                 }}
               >
                 {#each DEVICE_PROVIDERS as p}
@@ -176,7 +238,11 @@
               <select
                 class="compact-select flex-1"
                 value={aiPipeline.visionModelId}
-                onchange={(e) => aiPipeline.setVisionEngineSelection(aiPipeline.visionProvider, e.currentTarget.value)}
+                onchange={(e) =>
+                  aiPipeline.setVisionEngineSelection(
+                    aiPipeline.visionProvider,
+                    e.currentTarget.value,
+                  )}
               >
                 {#each getModelsForProvider(aiPipeline.visionProvider, aiPipeline.visionModelId, true) as m}
                   <option value={m.id}>{m.displayName || m.id}</option>
@@ -184,46 +250,98 @@
               </select>
             </div>
             <div class="slider-control-row">
-              <span class="slider-lbl">{t('devices.creativityLabel')}</span>
+              <span class="slider-lbl">{t("devices.creativityLabel")}</span>
               <input
                 type="range"
                 min="0"
                 max="1.2"
                 step="0.05"
                 value={aiPipeline.visionTemperature}
-                oninput={(e) => aiPipeline.setVisionTemperature(parseFloat(e.currentTarget.value))}
+                oninput={(e) =>
+                  aiPipeline.setVisionTemperature(
+                    parseFloat(e.currentTarget.value),
+                  )}
                 class="amber-slider"
               />
             </div>
             <div class="preset-chip-row">
-              <button type="button" class="preset-chip" class:active={Math.abs(aiPipeline.visionTemperature - 0.1) < 0.03} onclick={() => aiPipeline.setVisionTemperature(0.1)}>{t('devices.tempRealistic')}</button>
-              <button type="button" class="preset-chip" class:active={Math.abs(aiPipeline.visionTemperature - 0.4) < 0.03} onclick={() => aiPipeline.setVisionTemperature(0.4)}>{t('devices.tempBalanced')}</button>
-              <button type="button" class="preset-chip" class:active={Math.abs(aiPipeline.visionTemperature - 0.8) < 0.03} onclick={() => aiPipeline.setVisionTemperature(0.8)}>{t('devices.tempArtistic')}</button>
+              <button
+                type="button"
+                class="preset-chip"
+                class:active={Math.abs(aiPipeline.visionTemperature - 0.1) <
+                  0.03}
+                onclick={() => aiPipeline.setVisionTemperature(0.1)}
+                >{t("devices.tempRealistic")}</button
+              >
+              <button
+                type="button"
+                class="preset-chip"
+                class:active={Math.abs(aiPipeline.visionTemperature - 0.4) <
+                  0.03}
+                onclick={() => aiPipeline.setVisionTemperature(0.4)}
+                >{t("devices.tempBalanced")}</button
+              >
+              <button
+                type="button"
+                class="preset-chip"
+                class:active={Math.abs(aiPipeline.visionTemperature - 0.8) <
+                  0.03}
+                onclick={() => aiPipeline.setVisionTemperature(0.8)}
+                >{t("devices.tempArtistic")}</button
+              >
             </div>
           </div>
 
           <!-- Grading Strength & Pass 2 Critic -->
           <div class="ai-setting-block hairline-all">
             <div class="setting-block-head">
-              <span class="setting-title">{t('devices.strengthTitle')}</span>
-              <span class="temp-badge">{t('devices.strengthBadge', { pct: Math.round(aiPipeline.aiTuningStrength * 100) })}</span>
+              <span class="setting-title">{t("devices.strengthTitle")}</span>
+              <span class="temp-badge"
+                >{t("devices.strengthBadge", {
+                  pct: Math.round(aiPipeline.aiTuningStrength * 100),
+                })}</span
+              >
             </div>
             <div class="slider-control-row">
-              <span class="slider-lbl">{t('devices.strengthLabel')}</span>
+              <span class="slider-lbl">{t("devices.strengthLabel")}</span>
               <input
                 type="range"
                 min="0.4"
                 max="1.5"
                 step="0.05"
                 value={aiPipeline.aiTuningStrength}
-                oninput={(e) => aiPipeline.setAiTuningStrength(parseFloat(e.currentTarget.value))}
+                oninput={(e) =>
+                  aiPipeline.setAiTuningStrength(
+                    parseFloat(e.currentTarget.value),
+                  )}
                 class="amber-slider"
               />
             </div>
             <div class="preset-chip-row">
-              <button type="button" class="preset-chip" class:active={Math.abs(aiPipeline.aiTuningStrength - 0.7) < 0.03} onclick={() => aiPipeline.setAiTuningStrength(0.7)}>{t('devices.strengthRestrained')}</button>
-              <button type="button" class="preset-chip" class:active={Math.abs(aiPipeline.aiTuningStrength - 1.0) < 0.03} onclick={() => aiPipeline.setAiTuningStrength(1.0)}>{t('devices.strengthStandard')}</button>
-              <button type="button" class="preset-chip" class:active={Math.abs(aiPipeline.aiTuningStrength - 1.3) < 0.03} onclick={() => aiPipeline.setAiTuningStrength(1.3)}>{t('devices.strengthStrong')}</button>
+              <button
+                type="button"
+                class="preset-chip"
+                class:active={Math.abs(aiPipeline.aiTuningStrength - 0.7) <
+                  0.03}
+                onclick={() => aiPipeline.setAiTuningStrength(0.7)}
+                >{t("devices.strengthRestrained")}</button
+              >
+              <button
+                type="button"
+                class="preset-chip"
+                class:active={Math.abs(aiPipeline.aiTuningStrength - 1.0) <
+                  0.03}
+                onclick={() => aiPipeline.setAiTuningStrength(1.0)}
+                >{t("devices.strengthStandard")}</button
+              >
+              <button
+                type="button"
+                class="preset-chip"
+                class:active={Math.abs(aiPipeline.aiTuningStrength - 1.3) <
+                  0.03}
+                onclick={() => aiPipeline.setAiTuningStrength(1.3)}
+                >{t("devices.strengthStrong")}</button
+              >
             </div>
 
             <div class="critic-divider"></div>
@@ -232,24 +350,30 @@
                 <input
                   type="checkbox"
                   checked={aiPipeline.criticEnabled}
-                  onchange={(e) => aiPipeline.setCriticEnabled(e.currentTarget.checked)}
+                  onchange={(e) =>
+                    aiPipeline.setCriticEnabled(e.currentTarget.checked)}
                 />
-                <span>{t('devices.enableCritic')}</span>
+                <span>{t("devices.enableCritic")}</span>
               </label>
               {#if aiPipeline.criticEnabled}
-                <span class="temp-badge">Temp {aiPipeline.criticTemperature.toFixed(2)}</span>
+                <span class="temp-badge"
+                  >Temp {aiPipeline.criticTemperature.toFixed(2)}</span
+                >
               {/if}
             </div>
             {#if aiPipeline.criticEnabled}
               <div class="slider-control-row">
-                <span class="slider-lbl">{t('devices.criticTempLabel')}</span>
+                <span class="slider-lbl">{t("devices.criticTempLabel")}</span>
                 <input
                   type="range"
                   min="0"
                   max="0.8"
                   step="0.05"
                   value={aiPipeline.criticTemperature}
-                  oninput={(e) => aiPipeline.setCriticTemperature(parseFloat(e.currentTarget.value))}
+                  oninput={(e) =>
+                    aiPipeline.setCriticTemperature(
+                      parseFloat(e.currentTarget.value),
+                    )}
                   class="amber-slider"
                 />
               </div>
@@ -259,18 +383,26 @@
           <!-- Copywriting Engine + Temperature -->
           <div class="ai-setting-block hairline-all">
             <div class="setting-block-head">
-              <span class="setting-title">{t('devices.copyEngineTitle')}</span>
-              <span class="temp-badge">Temp {aiPipeline.copywritingTemperature.toFixed(2)}</span>
+              <span class="setting-title">{t("devices.copyEngineTitle")}</span>
+              <span class="temp-badge"
+                >Temp {aiPipeline.copywritingTemperature.toFixed(2)}</span
+              >
             </div>
             <div class="provider-model-row">
               <select
                 class="compact-select"
                 value={aiPipeline.copywritingProvider}
                 onchange={(e) => {
-                  const prov = (e.currentTarget.value as AiProviderId) || 'groq';
-                  const fallback = PROVIDER_DEFAULT_MODELS[prov]?.text || 'llama-3.3-70b-versatile';
+                  const prov =
+                    (e.currentTarget.value as AiProviderId) || "groq";
+                  const fallback =
+                    PROVIDER_DEFAULT_MODELS[prov]?.text ||
+                    "llama-3.3-70b-versatile";
                   const list = getModelsForProvider(prov, fallback, false);
-                  aiPipeline.setCopywritingEngineSelection(prov, list[0]?.id ?? fallback);
+                  aiPipeline.setCopywritingEngineSelection(
+                    prov,
+                    list[0]?.id ?? fallback,
+                  );
                 }}
               >
                 {#each DEVICE_PROVIDERS as p}
@@ -280,7 +412,11 @@
               <select
                 class="compact-select flex-1"
                 value={aiPipeline.copywritingModelId}
-                onchange={(e) => aiPipeline.setCopywritingEngineSelection(aiPipeline.copywritingProvider, e.currentTarget.value)}
+                onchange={(e) =>
+                  aiPipeline.setCopywritingEngineSelection(
+                    aiPipeline.copywritingProvider,
+                    e.currentTarget.value,
+                  )}
               >
                 {#each getModelsForProvider(aiPipeline.copywritingProvider, aiPipeline.copywritingModelId, false) as m}
                   <option value={m.id}>{m.displayName || m.id}</option>
@@ -288,14 +424,17 @@
               </select>
             </div>
             <div class="slider-control-row">
-              <span class="slider-lbl">{t('devices.copyTempLabel')}</span>
+              <span class="slider-lbl">{t("devices.copyTempLabel")}</span>
               <input
                 type="range"
                 min="0"
                 max="1.2"
                 step="0.05"
                 value={aiPipeline.copywritingTemperature}
-                oninput={(e) => aiPipeline.setCopywritingTemperature(parseFloat(e.currentTarget.value))}
+                oninput={(e) =>
+                  aiPipeline.setCopywritingTemperature(
+                    parseFloat(e.currentTarget.value),
+                  )}
                 class="amber-slider"
               />
             </div>
@@ -304,16 +443,19 @@
           <!-- Default Granular AI Scope -->
           <div class="ai-setting-block hairline-all">
             <div class="setting-block-head">
-              <span class="setting-title">{t('devices.defaultScopeTitle')}</span>
-              <span class="hint-sub">{t('devices.beforeRetouchHint')}</span>
+              <span class="setting-title">{t("devices.defaultScopeTitle")}</span
+              >
+              <span class="hint-sub">{t("devices.beforeRetouchHint")}</span>
             </div>
             <div class="scope-chip-grid">
               {#each SCOPE_ITEMS as item}
                 {@const isChecked =
-                  item.key === 'splitToning'
-                    ? (aiPipeline.aiScope.splitToning ?? aiPipeline.aiScope.filmPhysics)
-                    : item.key === 'filmTexture'
-                      ? (aiPipeline.aiScope.filmTexture ?? aiPipeline.aiScope.filmPhysics)
+                  item.key === "splitToning"
+                    ? (aiPipeline.aiScope.splitToning ??
+                      aiPipeline.aiScope.filmPhysics)
+                    : item.key === "filmTexture"
+                      ? (aiPipeline.aiScope.filmTexture ??
+                        aiPipeline.aiScope.filmPhysics)
                       : Boolean(aiPipeline.aiScope[item.key])}
                 <button
                   type="button"
@@ -331,9 +473,10 @@
                 <input
                   type="checkbox"
                   checked={Boolean(aiPipeline.aiScope.lockCropAspectRatio)}
-                  onchange={() => aiPipeline.toggleAiScope('lockCropAspectRatio')}
+                  onchange={() =>
+                    aiPipeline.toggleAiScope("lockCropAspectRatio")}
                 />
-                <span>{t('devices.lockAspectRatio')}</span>
+                <span>{t("devices.lockAspectRatio")}</span>
               </label>
             {/if}
           </div>
@@ -344,111 +487,319 @@
       <div class="status-section hairline-all">
         <div class="section-top font-mono">
           <div class="status-indicator-box">
-            <span class="material-symbols-outlined" style="font-size: 18px; color: var(--amber-highlight);">lock</span>
-            <span class="section-heading font-headline">{t('devices.vaultHeading')}</span>
+            <span
+              class="material-symbols-outlined"
+              style="font-size: 18px; color: var(--amber-highlight);">lock</span
+            >
+            <span class="section-heading font-headline"
+              >{t("devices.vaultHeading")}</span
+            >
           </div>
-          <button type="button" class="tool-btn font-mono" onclick={onOpenVault}>
-            {t('devices.manageVaultBtn')}
+          <button
+            type="button"
+            class="tool-btn font-mono"
+            onclick={onOpenVault}
+          >
+            {t("devices.manageVaultBtn")}
           </button>
         </div>
 
         <div class="vault-info-box font-mono">
           {#each DEVICE_PROVIDERS as prov}
-            {#if prov.id === 'ollama'}
+            {#if prov.id === "ollama"}
               <div class="vault-row">
                 <span class="vault-lbl">{prov.label}</span>
-                <span class="vault-val">{t('devices.ollamaEndpoint', { endpoint: KeyVaultService.getOllamaEndpoint() })}</span>
+                <span class="vault-val"
+                  >{t("devices.ollamaEndpoint", {
+                    endpoint: KeyVaultService.getOllamaEndpoint(),
+                  })}</span
+                >
               </div>
             {:else}
-              {@const st = prov.id === 'gemini' ? geminiKeyStatus : prov.id === 'groq' ? groqKeyStatus : KeyVaultService.getKeyStatus(prov.id)}
+              {@const st =
+                prov.id === "gemini"
+                  ? geminiKeyStatus
+                  : prov.id === "groq"
+                    ? groqKeyStatus
+                    : KeyVaultService.getKeyStatus(prov.id)}
               <div class="vault-row">
                 <span class="vault-lbl">{prov.label}</span>
-                <span class={st.exists ? 'vault-val green' : 'vault-val dim'}>
-                  {st.exists ? t('devices.vaultConfigured', { mode: formatVaultMode(st) }) : t('devices.vaultUnconfigured')}
+                <span class={st.exists ? "vault-val green" : "vault-val dim"}>
+                  {st.exists
+                    ? t("devices.vaultConfigured", {
+                        mode: formatVaultMode(st),
+                      })
+                    : t("devices.vaultUnconfigured")}
                 </span>
               </div>
             {/if}
           {/each}
           <div class="vault-row">
-            <span class="vault-lbl">{t('devices.securityLabel')}</span>
-            <span class="vault-val">{t('devices.securityVal')}</span>
+            <span class="vault-lbl">{t("devices.securityLabel")}</span>
+            <span class="vault-val">{t("devices.securityVal")}</span>
           </div>
         </div>
       </div>
 
-      <!-- HARDWARE INGESTION STATUS CARD (Desktop Tauri or when mounts exist) -->
-      {#if !isWebMode || cameraMounts.length > 0}
-        <div class="status-section hairline-all">
-          <div class="section-top font-mono">
-            <div class="status-indicator-box">
-              <span class="live-dot" class:active={cameraMounts.length > 0}></span>
-              <span class="section-heading font-headline">
-                {cameraMounts.length > 0 ? t('devices.cameraMounted') : t('devices.cameraWaiting')}
-              </span>
-            </div>
+      <!-- HARDWARE INGESTION STATUS CARD (Unified for Desktop & Web Dev Bridge) -->
+      <div class="status-section hairline-all">
+        <div class="section-top font-mono">
+          <div class="status-indicator-box">
+            <span class="live-dot" class:active={cameraMounts.length > 0}
+            ></span>
+            <span class="section-heading font-headline">
+              {cameraMounts.length > 0
+                ? t("devices.cameraMounted")
+                : t("devices.cameraWaiting")}
+            </span>
+          </div>
+          <div class="poll-controls">
             <label class="auto-poll-label font-mono">
-              <input type="checkbox" bind:checked={autoPolling} />
-              <span>{t('devices.usbHotplugHint')}</span>
+              <input
+                type="checkbox"
+                checked={photoLibrary.autoPolling}
+                onchange={(e) =>
+                  photoLibrary.setAutoPolling(e.currentTarget.checked)}
+              />
+              <span>{t("devices.usbHotplugHint")}</span>
+            </label>
+            <label
+              class="auto-poll-label font-mono"
+              title="工作區空白時，偵測到新相機即自動載入"
+            >
+              <input
+                type="checkbox"
+                checked={photoLibrary.autoLoadNewCamera}
+                onchange={(e) =>
+                  photoLibrary.setAutoLoadNewCamera(e.currentTarget.checked)}
+              />
+              <span>空工作區自動載入</span>
             </label>
           </div>
+        </div>
 
-          {#if cameraMounts.length > 0}
-            <div class="mounts-list font-mono">
-              {#each cameraMounts as mount}
-                <div class="mount-item hairline-all">
-                  <div class="mount-icon-box">
-                    <span class="material-symbols-outlined mount-icon">
-                      {mount.is_camera ? 'photo_camera' : 'usb'}
-                    </span>
+        {#if photoLibrary.lastDetectionReport}
+          {@const rep = photoLibrary.lastDetectionReport}
+          <div class="scan-diagnostic-bar font-mono">
+            <span>
+              最近偵測：檢查 {rep.checked_points} 個掛載點 · {rep.elapsed_ms} ms
+              · 發現 {cameraMounts.length} 台裝置
+            </span>
+            {#if rep.notes && rep.notes.length > 0}
+              <span class="diag-note">{rep.notes[0]}</span>
+            {/if}
+          </div>
+        {/if}
+
+        {#if cameraMounts.length > 0}
+          <div class="mounts-list font-mono">
+            {#each cameraMounts as mount}
+              <div class="mount-item hairline-all">
+                <div class="mount-icon-box">
+                  <span class="material-symbols-outlined mount-icon">
+                    {mount.is_camera ? "photo_camera" : "usb"}
+                  </span>
+                </div>
+                <div class="mount-details">
+                  <div class="mount-name-row">
+                    <span class="mount-vol font-headline"
+                      >{mount.volume_name}</span
+                    >
+                    <span class="mount-tag">{getProtocolBadge(mount)}</span>
                   </div>
-                  <div class="mount-details">
-                    <div class="mount-name-row">
-                      <span class="mount-vol font-headline">{mount.volume_name}</span>
-                      <span class="mount-tag">{mount.is_camera ? t('devices.tagDcim') : t('devices.tagExternalDisk')}</span>
-                    </div>
-                    <div class="mount-path-row font-mono truncate">
-                      <span>{t('devices.mountPath', { path: mount.mount_path })}</span>
-                      {#if mount.dcim_path}
-                        <span class="divider">|</span>
-                        <span>{t('devices.dcimPath', { path: mount.dcim_path })}</span>
-                      {/if}
-                    </div>
-                  </div>
-                  <div class="mount-action-box">
-                    <div class="mount-count-pill font-mono">
-                      <span class="num">{mount.file_count}</span>
-                      <span class="lbl">FRAMES</span>
-                    </div>
-                    {#if onLoadMount}
-                      <button 
-                        type="button" 
-                        class="archival-btn-primary compact-load"
-                        onclick={() => onLoadMount?.(mount)}
+                  <div class="mount-path-row font-mono truncate">
+                    <span
+                      >{t("devices.mountPath", {
+                        path: mount.mount_path,
+                      })}</span
+                    >
+                    {#if mount.dcim_path}
+                      <span class="divider">|</span>
+                      <span
+                        >{t("devices.dcimPath", {
+                          path: mount.dcim_path,
+                        })}</span
                       >
-                        <span class="material-symbols-outlined" style="font-size: 14px;">input</span>
-                        <span>{t('devices.loadPhotos')}</span>
-                      </button>
                     {/if}
                   </div>
                 </div>
-              {/each}
-            </div>
-          {:else}
-            <div class="empty-device-hint font-mono hairline-all">
-              <span class="material-symbols-outlined" style="font-size: 32px; color: var(--parchment-dim);">cable</span>
-              <div class="hint-text">
-                <div class="hint-title">{t('devices.noCameraTitle')}</div>
-                <div class="hint-desc">
-                  {t('devices.noCameraDesc')}
+                <div class="mount-action-box">
+                  <div class="mount-count-pill font-mono">
+                    <span class="num">{mount.file_count}</span>
+                    <span class="lbl">FRAMES</span>
+                  </div>
+                  {#if onRescanSingleMount}
+                    <button
+                      type="button"
+                      class="tool-btn subtle"
+                      onclick={() => onRescanSingleMount?.(mount)}
+                      disabled={isScanningMounts}
+                      title="重新掃描此裝置張數"
+                    >
+                      <span
+                        class="material-symbols-outlined"
+                        style="font-size: 14px;">refresh</span
+                      >
+                    </button>
+                  {/if}
+                  {#if onAppendMount && photoLibrary.photoPlates.length > 0}
+                    <button
+                      type="button"
+                      class="tool-btn"
+                      onclick={() => onAppendMount?.(mount)}
+                      title="追加至目前相卷"
+                    >
+                      <span
+                        class="material-symbols-outlined"
+                        style="font-size: 14px;">playlist_add</span
+                      >
+                      <span>追加</span>
+                    </button>
+                  {/if}
+                  {#if onLoadMount}
+                    <button
+                      type="button"
+                      class="archival-btn-primary compact-load"
+                      onclick={() => onLoadMount?.(mount)}
+                    >
+                      <span
+                        class="material-symbols-outlined"
+                        style="font-size: 14px;">input</span
+                      >
+                      <span>{t("devices.loadPhotos")}</span>
+                    </button>
+                  {/if}
+                  {#if mount.is_custom}
+                    <button
+                      type="button"
+                      class="tool-btn subtle"
+                      onclick={() =>
+                        photoLibrary.unpinCustomCameraPath(mount.mount_path)}
+                      title="移除此自訂相機路徑"
+                    >
+                      <span
+                        class="material-symbols-outlined"
+                        style="font-size: 14px;">delete_outline</span
+                      >
+                    </button>
+                  {:else}
+                    <button
+                      type="button"
+                      class="tool-btn subtle"
+                      onclick={() =>
+                        photoLibrary.toggleIgnoreMount(mount.mount_path, true)}
+                      title="忽略此裝置提示"
+                    >
+                      <span
+                        class="material-symbols-outlined"
+                        style="font-size: 14px;">visibility_off</span
+                      >
+                    </button>
+                  {/if}
                 </div>
               </div>
-              <button type="button" class="archival-btn-secondary" onclick={onRefreshMounts}>
-                {t('devices.manualRescan')}
+            {/each}
+          </div>
+        {:else}
+          <div class="empty-device-hint font-mono hairline-all">
+            <span
+              class="material-symbols-outlined"
+              style="font-size: 32px; color: var(--parchment-dim);">cable</span
+            >
+            <div class="hint-text">
+              <div class="hint-title">{t("devices.noCameraTitle")}</div>
+              <div class="hint-desc">
+                {t("devices.noCameraDesc")}
+              </div>
+            </div>
+            <div class="empty-device-actions">
+              <button
+                type="button"
+                class="archival-btn-secondary"
+                onclick={onRefreshMounts}
+                disabled={isScanningMounts}
+              >
+                {isScanningMounts
+                  ? t("devices.scanning")
+                  : t("devices.manualRescan")}
+              </button>
+              {#if onPickDirectory}
+                <button
+                  type="button"
+                  class="tool-btn"
+                  onclick={onPickDirectory}
+                >
+                  <span
+                    class="material-symbols-outlined"
+                    style="font-size: 14px;">folder_open</span
+                  >
+                  <span>手動載入目錄</span>
+                </button>
+              {/if}
+              <button
+                type="button"
+                class="tool-btn subtle"
+                onclick={() => (showTroubleshoot = !showTroubleshoot)}
+              >
+                {showTroubleshoot ? "收合排錯建議" : "接了相機卻沒出現？"}
               </button>
             </div>
+          </div>
+
+          {#if showTroubleshoot}
+            <div class="troubleshoot-card hairline-all font-mono">
+              <div class="troubleshoot-title">相機連線排錯與手動釘選</div>
+              <ul class="troubleshoot-list">
+                <li>
+                  <strong>確認相機 USB 模式</strong>：請在相機選單將 USB
+                  連線設為「Mass Storage (大容量儲存)」或「MTP」。
+                </li>
+                <li>
+                  <strong>Linux GVFS / 檔案總管</strong>：若相機使用 MTP
+                  模式，請先在系統檔案總管點開一次相機以觸發 GVFS
+                  掛載，再按「重新偵測」。
+                </li>
+                <li>
+                  <strong>若需使用手動目錄作為相機來源</strong
+                  >：從下方「最近載入目錄」可直接釘選，之後重掃會自動追蹤該目錄。
+                </li>
+              </ul>
+              {#if recentDirs.length > 0}
+                <div class="pin-recent-row">
+                  <span class="pin-lbl">釘選最近目錄為相機裝置：</span>
+                  {#each recentDirs.slice(0, 3) as dir}
+                    <button
+                      type="button"
+                      class="preset-chip"
+                      onclick={() =>
+                        photoLibrary.pinCustomCameraPath(dir.path, dir.name)}
+                    >
+                      + {dir.name}
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </div>
           {/if}
-        </div>
-      {/if}
+        {/if}
+
+        {#if photoLibrary.ignoredMountPaths.length > 0}
+          <div class="ignored-mounts-bar font-mono">
+            <span>已忽略 {photoLibrary.ignoredMountPaths.length} 個裝置：</span>
+            {#each photoLibrary.ignoredMountPaths as ignoredPath}
+              <button
+                type="button"
+                class="preset-chip"
+                onclick={() =>
+                  photoLibrary.toggleIgnoreMount(ignoredPath, false)}
+                title="點擊恢復顯示"
+              >
+                恢復 {ignoredPath.split("/").pop() || ignoredPath}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
     </div>
   </div>
 </div>
@@ -473,7 +824,8 @@
     flex-shrink: 0;
   }
 
-  .header-left, .header-right {
+  .header-left,
+  .header-right {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -747,8 +1099,12 @@
   }
 
   @keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .truncate {
@@ -1126,5 +1482,71 @@
       padding: 16px;
       gap: 12px;
     }
+  }
+
+  .poll-controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .scan-diagnostic-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 10px;
+    font-size: 11px;
+    color: var(--parchment-muted);
+    background: rgba(255, 255, 255, 0.025);
+    border-radius: 4px;
+  }
+
+  .diag-note {
+    color: var(--parchment-dim);
+  }
+
+  .empty-device-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .troubleshoot-card {
+    padding: 12px 14px;
+    background: rgba(255, 184, 77, 0.05);
+    border-color: rgba(255, 184, 77, 0.25);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 11px;
+  }
+
+  .troubleshoot-title {
+    font-weight: 600;
+    color: var(--amber-highlight);
+  }
+
+  .troubleshoot-list {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--parchment-muted);
+  }
+
+  .pin-recent-row,
+  .ignored-mounts-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--parchment-dim);
   }
 </style>

@@ -139,6 +139,8 @@
     onAppendGallery={() => photoLibrary.handleAppendGalleryPhotos()}
     onSelectRecentDirectory={(path) => photoLibrary.handleLoadDirectoryByPath(path)}
     onLoadCameraMount={(mount) => photoLibrary.handleLoadCameraMount(mount)}
+    onAppendCameraMount={(mount) => photoLibrary.handleLoadCameraMount(mount, { append: true })}
+    onRefreshMounts={() => photoLibrary.refreshCameraMounts({ manual: true })}
     onGoToCatalog={workspaceUi.goToCatalog}
     onGoToRetouch={workspaceUi.goToRetouch}
     onGoToExport={workspaceUi.goToExport}
@@ -236,7 +238,7 @@
           onDeletePhotoFromDisk={(p) => photoLibrary.handleDeletePhotoFromDisk(p)}
           onBatchDeletePhotosFromDisk={(photos) =>
             photoLibrary.handleBatchDeletePhotosFromDisk(photos)}
-          onRefreshMounts={() => photoLibrary.refreshCameraMounts()}
+          onRefreshMounts={() => photoLibrary.refreshCameraMounts({ manual: true })}
           onToggleFlag={() => photoLibrary.handleFlagToggled()}
           onFilesDropped={(dt) => photoLibrary.handleFilesDropped(dt)}
           cameraMounts={photoLibrary.cameraMounts}
@@ -271,7 +273,7 @@
           onGoToCatalog={workspaceUi.goToCatalog}
           onPickDirectory={() => photoLibrary.handlePickDirectory()}
           onPickGallery={() => photoLibrary.handlePickGalleryPhotos()}
-          onRefreshMounts={() => photoLibrary.refreshCameraMounts()}
+          onRefreshMounts={() => photoLibrary.refreshCameraMounts({ manual: true })}
           onResetCropState={darkroomSync.resetCropState}
           onSyncCropToActivePhoto={darkroomSync.syncCropToActivePhoto}
         />
@@ -320,9 +322,11 @@
           isScanningMounts={photoLibrary.isScanningMounts}
           geminiKeyStatus={workspaceUi.geminiKeyStatus}
           groqKeyStatus={workspaceUi.groqKeyStatus}
-          onRefreshMounts={() => photoLibrary.refreshCameraMounts()}
+          onRefreshMounts={() => photoLibrary.refreshCameraMounts({ manual: true })}
           onOpenVault={() => (workspaceUi.isVaultOpen = true)}
-          onLoadMount={(m: CameraMountInfo) => photoLibrary.handleLoadCameraMount(m)}
+          onLoadMount={(m: CameraMountInfo) => photoLibrary.handleLoadCameraMount(m, { append: false })}
+          onAppendMount={(m: CameraMountInfo) => photoLibrary.handleLoadCameraMount(m, { append: true })}
+          onRescanSingleMount={(m: CameraMountInfo) => photoLibrary.rescanSingleMount(m)}
           onPickDirectory={() => photoLibrary.handlePickDirectory()}
           onGoToCatalog={workspaceUi.goToCatalog}
           onGoToRetouch={workspaceUi.goToRetouch}
@@ -446,6 +450,54 @@
       mobileDrawerState.openMobileDrawer("none");
     }}
   />
+
+  {#if photoLibrary.newlyDetectedCamera}
+    {@const cam = photoLibrary.newlyDetectedCamera}
+    <div class="camera-hotplug-banner hairline-all font-mono" role="status">
+      <div class="hotplug-info">
+        <span class="hotplug-dot"></span>
+        <span
+          class="material-symbols-outlined"
+          style="font-size: 18px; color: #5eead4;">photo_camera</span
+        >
+        <div class="hotplug-text">
+          <div class="hotplug-title">偵測到新相機連線：{cam.volume_name}</div>
+          <div class="hotplug-sub">
+            {cam.file_count} 幀可載入 · {cam.protocol === "mtp" ||
+            cam.protocol === "ptp"
+              ? cam.protocol.toUpperCase()
+              : "USB 掛載"}
+          </div>
+        </div>
+      </div>
+      <div class="hotplug-actions">
+        <button
+          type="button"
+          class="hotplug-btn primary"
+          onclick={() => photoLibrary.handleLoadCameraMount(cam, { append: false })}
+        >
+          立即載入
+        </button>
+        {#if photoLibrary.photoPlates.length > 0}
+          <button
+            type="button"
+            class="hotplug-btn"
+            onclick={() => photoLibrary.handleLoadCameraMount(cam, { append: true })}
+          >
+            追加
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="hotplug-btn subtle"
+          onclick={() => photoLibrary.dismissNewlyDetectedCamera()}
+          title="關閉提示"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  {/if}
 
   <!-- 未配置金鑰引導確認 Modal (API Key Required Prompt) -->
   <KeyPromptModal
@@ -640,5 +692,90 @@
       backdrop-filter: blur(3px);
       z-index: 999;
     }
+  }
+
+  .camera-hotplug-banner {
+    position: fixed;
+    right: 20px;
+    bottom: 24px;
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    background: rgba(18, 22, 26, 0.96);
+    border: 1px solid rgba(94, 234, 212, 0.45);
+    border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(8px);
+    max-width: min(520px, calc(100vw - 32px));
+  }
+
+  .hotplug-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .hotplug-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #5eead4;
+    box-shadow: 0 0 8px #5eead4;
+    flex-shrink: 0;
+  }
+
+  .hotplug-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .hotplug-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--parchment-light, #f3efe6);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hotplug-sub {
+    font-size: 10px;
+    color: var(--parchment-dim, #9ca3af);
+  }
+
+  .hotplug-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .hotplug-btn {
+    padding: 5px 10px;
+    font-size: 11px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--parchment-light, #f3efe6);
+    cursor: pointer;
+  }
+
+  .hotplug-btn.primary {
+    background: rgba(94, 234, 212, 0.18);
+    border-color: rgba(94, 234, 212, 0.6);
+    color: #5eead4;
+    font-weight: 600;
+  }
+
+  .hotplug-btn.subtle {
+    border-color: transparent;
+    background: transparent;
+    color: var(--parchment-dim, #9ca3af);
+    padding: 4px 6px;
   }
 </style>

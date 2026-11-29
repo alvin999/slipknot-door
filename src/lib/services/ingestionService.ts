@@ -9,6 +9,23 @@ export interface CameraMountInfo {
   dcim_path: string | null;
   file_count: number;
   is_camera: boolean;
+  protocol?: string;
+  camera_model?: string | null;
+  is_custom?: boolean;
+}
+
+export interface MountDetectionReport {
+  mounts: CameraMountInfo[];
+  checked_points: number;
+  elapsed_ms: number;
+  notes: string[];
+  timestamp?: number;
+}
+
+export interface CustomCameraPathEntry {
+  path: string;
+  name: string;
+  addedAt: number;
 }
 
 export interface RecentDirectoryEntry {
@@ -429,33 +446,170 @@ export class IngestionService {
     return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   }
 
+  private static CUSTOM_CAMERA_PATHS_KEY = 'slipknot_custom_camera_paths';
+  private static IGNORED_MOUNTS_KEY = 'slipknot_ignored_mounts';
+
+  public static getCustomCameraPaths(): CustomCameraPathEntry[] {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(this.CUSTOM_CAMERA_PATHS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public static addCustomCameraPath(path: string, name?: string): CustomCameraPathEntry[] {
+    if (typeof localStorage === 'undefined' || !path) return [];
+    const cleanName = name || path.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || path;
+    const list = this.getCustomCameraPaths().filter((c) => c.path !== path);
+    list.unshift({ path, name: cleanName, addedAt: Date.now() });
+    localStorage.setItem(this.CUSTOM_CAMERA_PATHS_KEY, JSON.stringify(list));
+    return list;
+  }
+
+  public static removeCustomCameraPath(path: string): CustomCameraPathEntry[] {
+    if (typeof localStorage === 'undefined') return [];
+    const list = this.getCustomCameraPaths().filter((c) => c.path !== path);
+    localStorage.setItem(this.CUSTOM_CAMERA_PATHS_KEY, JSON.stringify(list));
+    return list;
+  }
+
+  public static getIgnoredMountPaths(): string[] {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(this.IGNORED_MOUNTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public static toggleIgnoreMountPath(path: string, ignore: boolean): string[] {
+    if (typeof localStorage === 'undefined' || !path) return [];
+    const set = new Set(this.getIgnoredMountPaths());
+    if (ignore) set.add(path);
+    else set.delete(path);
+    const next = Array.from(set);
+    localStorage.setItem(this.IGNORED_MOUNTS_KEY, JSON.stringify(next));
+    return next;
+  }
+
   /**
-   * Detect real camera mounts and external storage
-   * Works in both Tauri Desktop and Web Dev Mode (via /api/detect-mounts)
+   * Detect real camera mounts and external storage with diagnostic report.
+   * Works in both Tauri Desktop and Web Dev Mode (via /api/detect-mounts?report=1),
+   * and merges user-pinned custom camera directories.
    */
-  public static async detectMounts(): Promise<CameraMountInfo[]> {
+  public static async detectMountsWithReport(includeIgnored = false): Promise<MountDetectionReport> {
+    const startedAt = performance.now();
+    let report: MountDetectionReport = {
+      mounts: [],
+      checked_points: 0,
+      elapsed_ms: 0,
+      notes: [],
+      timestamp: Date.now()
+    };
+
     if (this.isTauri()) {
       try {
         const { invoke } = await import('@tauri-apps/api/core');
-        return await invoke<CameraMountInfo[]>('detect_camera_mounts');
+        const tauriReport = await invoke<MountDetectionReport>('detect_camera_mounts_with_report');
+        if (tauriReport && Array.isArray(tauriReport.mounts)) {
+          report = { ...tauriReport, timestamp: Date.now() };
+        }
       } catch (err) {
-        console.warn('Tauri detect_camera_mounts failed:', err);
-      }
-    }
-
-    // Web Dev Bridge: Fetch real mounts from local dev server without mocks
-    try {
-      const res = await fetch('/api/detect-mounts');
-      if (res.ok) {
-        const mounts = await res.json();
-        if (Array.isArray(mounts)) {
-          return mounts;
+        console.warn('Tauri detect_camera_mounts_with_report failed, trying legacy:', err);
+        try {
+          const { invoke } = await import('@tauri-apps/api/core');
+          const mounts = await invoke<CameraMountInfo[]>('detect_camera_mounts');
+          report.mounts = Array.isArray(mounts) ? mounts : [];
+        } catch (legacyErr) {
+          console.warn('Tauri detect_camera_mounts failed:', legacyErr);
         }
       }
-    } catch {
-      // Not in dev mode or offline
+    } else {
+      // Web Dev Bridge: Fetch real mounts from local dev server without mocks
+      try {
+        const res = await fetch('/api/detect-mounts?report=1');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.mounts)) {
+            report = { ...data, timestamp: Date.now() };
+          } else if (Array.isArray(data)) {
+            report.mounts = data;
+          }
+        }
+      } catch {
+        // Not in dev mode or offline
+      }
     }
 
+    // Merge user-pinned custom camera paths (e.g. manually mounted SD card / MTP path)
+    const customPaths = this.getCustomCameraPaths();
+    const existingPaths = new Set(report.mounts.map((m) => m.mount_path));
+    for (const custom of customPaths) {
+      if (existingPaths.has(custom.path)) continue;
+      try {
+        const items = await this.scanDirectoryWithoutRecent(custom.path);
+        if (items.length > 0) {
+          report.mounts.push({
+            mount_path: custom.path,
+            volume_name: `${custom.name} (自訂路徑)`,
+            dcim_path: custom.path,
+            file_count: items.length,
+            is_camera: true,
+            protocol: 'custom',
+            is_custom: true
+          });
+          report.checked_points += 1;
+        }
+      } catch {
+        // Path currently unavailable
+      }
+    }
+
+    if (!includeIgnored) {
+      const ignored = new Set(this.getIgnoredMountPaths());
+      report.mounts = report.mounts.filter((m) => !ignored.has(m.mount_path));
+    }
+
+    if (!report.elapsed_ms) {
+      report.elapsed_ms = Math.round(performance.now() - startedAt);
+    }
+
+    return report;
+  }
+
+  /**
+   * Detect real camera mounts and external storage
+   */
+  public static async detectMounts(): Promise<CameraMountInfo[]> {
+    const report = await this.detectMountsWithReport(false);
+    return report.mounts;
+  }
+
+  /**
+   * Lightweight directory scan without polluting recent directories history
+   */
+  private static async scanDirectoryWithoutRecent(path: string): Promise<RawPhotoItem[]> {
+    if (this.isTauri()) {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const res = await invoke<any>('scan_directory_with_summary', { path });
+        if (res && Array.isArray(res.items)) return res.items;
+      } catch {
+        return [];
+      }
+    }
+    try {
+      const res = await fetch(`/api/scan-dcim?path=${encodeURIComponent(path)}`);
+      if (res.ok) {
+        const items = await res.json();
+        if (Array.isArray(items)) return this.pairRawAndImageItems(items);
+      }
+    } catch { }
     return [];
   }
 

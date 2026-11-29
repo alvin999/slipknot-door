@@ -1,41 +1,31 @@
+use crate::ingestion::raw_extractor::RawExtractor;
+use crate::models::{CameraMountInfo, MountDetectionReport, RawPhotoItem, ScanDirectoryResult};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use crate::models::{CameraMountInfo, RawPhotoItem, ScanDirectoryResult};
-use crate::ingestion::raw_extractor::RawExtractor;
+use std::time::Instant;
 
 const RAW_EXTENSIONS: &[&str] = &[
     "arw", "srf", "sr2", // Sony
     "cr2", "cr3", "crw", // Canon
-    "nef", "nrw",        // Nikon
-    "raf",               // Fujifilm
-    "rw2",               // Panasonic / Lumix
-    "orf",               // Olympus / OM System
-    "pef", "ptx",        // Pentax / Ricoh
-    "rwl",               // Leica
-    "3fr", "fff",        // Hasselblad
-    "iiq",               // Phase One
-    "srw",               // Samsung
-    "x3f",               // Sigma
-    "dng",               // Adobe DNG
-    "jpg", "jpeg",       // Standard JPEG
-    "png", "webp",       // Standard Image
+    "nef", "nrw", // Nikon
+    "raf", // Fujifilm
+    "rw2", // Panasonic / Lumix
+    "orf", // Olympus / OM System
+    "pef", "ptx", // Pentax / Ricoh
+    "rwl", // Leica
+    "3fr", "fff", // Hasselblad
+    "iiq", // Phase One
+    "srw", // Samsung
+    "x3f", // Sigma
+    "dng", // Adobe DNG
+    "jpg", "jpeg", // Standard JPEG
+    "png", "webp", // Standard Image
 ];
 
 const RAW_ONLY_EXTENSIONS: &[&str] = &[
-    "arw", "srf", "sr2",
-    "cr2", "cr3", "crw",
-    "nef", "nrw",
-    "raf",
-    "rw2",
-    "orf",
-    "pef", "ptx",
-    "rwl",
-    "3fr", "fff",
-    "iiq",
-    "srw",
-    "x3f",
-    "dng",
+    "arw", "srf", "sr2", "cr2", "cr3", "crw", "nef", "nrw", "raf", "rw2", "orf", "pef", "ptx",
+    "rwl", "3fr", "fff", "iiq", "srw", "x3f", "dng",
 ];
 
 const STANDARD_IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp"];
@@ -43,13 +33,70 @@ const STANDARD_IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp"];
 pub struct StorageDetector;
 
 impl StorageDetector {
+    /// Unescape octal escape sequences in /proc/mounts paths (e.g. \040 -> space, \011 -> tab, \134 -> \)
+    fn unescape_proc_mounts_path(raw: &str) -> String {
+        let bytes = raw.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'\\' && i + 3 < bytes.len() {
+                let d1 = bytes[i + 1];
+                let d2 = bytes[i + 2];
+                let d3 = bytes[i + 3];
+                if (b'0'..=b'7').contains(&d1)
+                    && (b'0'..=b'7').contains(&d2)
+                    && (b'0'..=b'7').contains(&d3)
+                {
+                    let val = ((d1 - b'0') << 6) | ((d2 - b'0') << 3) | (d3 - b'0');
+                    out.push(val);
+                    i += 4;
+                    continue;
+                }
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        String::from_utf8_lossy(&out).to_string()
+    }
+
+    /// Locate DCIM folder directly under mount_path or one level deeper (common on MTP devices like store_00010001/DCIM)
+    fn find_dcim_dir(mount_path: &Path) -> Option<PathBuf> {
+        for name in ["DCIM", "dcim"] {
+            let direct = mount_path.join(name);
+            if direct.exists() && direct.is_dir() {
+                return Some(direct);
+            }
+        }
+        if let Ok(entries) = fs::read_dir(mount_path) {
+            for entry in entries.flatten() {
+                let sub = entry.path();
+                if sub.is_dir() {
+                    for name in ["DCIM", "dcim"] {
+                        let nested = sub.join(name);
+                        if nested.exists() && nested.is_dir() {
+                            return Some(nested);
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// Detect external storage mounts and camera DCIM directories using OS mount tables
     /// Zero hardcoded vendor names, zero hardcoded path assumptions.
     pub fn detect_mounts() -> Vec<CameraMountInfo> {
-        let mut results = Vec::new();
-        let mount_points = Self::get_system_mount_points();
+        Self::detect_mounts_with_report().mounts
+    }
 
-        for mount_path in mount_points {
+    /// Detect mounts with diagnostic telemetry for interactive UI feedback
+    pub fn detect_mounts_with_report() -> MountDetectionReport {
+        let start = Instant::now();
+        let mut results = Vec::new();
+        let (mount_points, mut notes) = Self::get_system_mount_points_with_protocol();
+        let checked_points = mount_points.len();
+
+        for (mount_path, protocol) in mount_points {
             if !mount_path.exists() || !mount_path.is_dir() {
                 continue;
             }
@@ -59,36 +106,29 @@ impl StorageDetector {
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_else(|| mount_path.to_string_lossy().to_string());
 
-            // Check for standard DCF (Design rule for Camera File system) directory
-            let dcim_candidate = mount_path.join("DCIM");
-            let dcim_lower = mount_path.join("dcim");
+            let dcim_path = Self::find_dcim_dir(&mount_path);
+            let is_camera = dcim_path.is_some() || protocol == "mtp" || protocol == "ptp";
+            let scan_root = dcim_path.as_deref().unwrap_or(&mount_path);
 
-            let dcim_path = if dcim_candidate.exists() && dcim_candidate.is_dir() {
-                Some(dcim_candidate)
-            } else if dcim_lower.exists() && dcim_lower.is_dir() {
-                Some(dcim_lower)
+            let file_count = if dcim_path.is_some() {
+                Self::count_raw_files(scan_root)
             } else {
-                None
+                // For external disks without DCIM, count top-level or 1-level images without deep scanning entire OS drives
+                Self::count_shallow_raw_files(&mount_path, 2)
             };
 
-            let is_camera = dcim_path.is_some();
-            let file_count = if let Some(ref d) = dcim_path {
-                Self::count_raw_files(d)
-            } else {
-                0
-            };
+            let mut resolved_camera_model: Option<String> = None;
 
             // Dynamically resolve real camera model from image binary EXIF header
-            let volume_name = if is_camera && file_count > 0 {
-                if let Some(ref d) = dcim_path {
-                    if let Some(first_photo) = Self::find_first_image(d) {
-                        if let Ok(preview) = RawExtractor::extract_preview(&first_photo.to_string_lossy()) {
-                            let model = preview.exif.camera_model.trim();
-                            if !model.is_empty() {
-                                format!("{} ({})", model, raw_dirname)
-                            } else {
-                                raw_dirname
-                            }
+            let volume_name = if file_count > 0 {
+                if let Some(first_photo) = Self::find_first_image(scan_root) {
+                    if let Ok(preview) =
+                        RawExtractor::extract_preview(&first_photo.to_string_lossy())
+                    {
+                        let model = preview.exif.camera_model.trim().to_string();
+                        if !model.is_empty() {
+                            resolved_camera_model = Some(model.clone());
+                            format!("{} ({})", model, raw_dirname)
                         } else {
                             raw_dirname
                         }
@@ -102,7 +142,6 @@ impl StorageDetector {
                 raw_dirname
             };
 
-            // Include only external storage with camera DCIM or active volume
             if is_camera || file_count > 0 {
                 results.push(CameraMountInfo {
                     mount_path: mount_path.to_string_lossy().to_string(),
@@ -110,45 +149,164 @@ impl StorageDetector {
                     dcim_path: dcim_path.map(|p| p.to_string_lossy().to_string()),
                     file_count,
                     is_camera,
+                    protocol: Some(protocol),
+                    camera_model: resolved_camera_model,
                 });
             }
         }
 
-        results
+        if results.is_empty() {
+            notes.push(format!(
+                "已檢查 {} 個系統掛載點，未發現 DCIM 或相機相片目錄",
+                checked_points
+            ));
+        } else {
+            notes.push(format!(
+                "已檢查 {} 個系統掛載點，發現 {} 個可用裝置",
+                checked_points,
+                results.len()
+            ));
+        }
+
+        MountDetectionReport {
+            mounts: results,
+            checked_points,
+            elapsed_ms: start.elapsed().as_millis() as u64,
+            notes,
+        }
     }
 
-    /// Read dynamic mount points directly from standard OS system tables
-    fn get_system_mount_points() -> Vec<PathBuf> {
-        let mut mount_points = Vec::new();
+    fn count_shallow_raw_files(dir: &Path, max_depth: usize) -> usize {
+        if max_depth == 0 {
+            return 0;
+        }
+        let mut count = 0;
+        if let Ok(entries) = fs::read_dir(dir) {
+            let mut stems = HashSet::new();
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+                        if name.starts_with('.')
+                            || name == "System Volume Information"
+                            || name == "$RECYCLE.BIN"
+                        {
+                            continue;
+                        }
+                    }
+                    count += Self::count_shallow_raw_files(&path, max_depth - 1);
+                } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
+                    if RAW_EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
+                        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                            stems.insert(stem.to_uppercase());
+                        } else {
+                            count += 1;
+                        }
+                    }
+                }
+            }
+            count += stems.len();
+        }
+        count
+    }
+
+    /// Read dynamic mount points directly from standard OS system tables and user-space MTP/GVFS mounts
+    fn get_system_mount_points_with_protocol() -> (Vec<(PathBuf, String)>, Vec<String>) {
+        let mut mount_points: Vec<(PathBuf, String)> = Vec::new();
+        let mut seen: HashSet<PathBuf> = HashSet::new();
+        let mut notes: Vec<String> = Vec::new();
+
+        let mut push_unique = |path: PathBuf, protocol: &str| {
+            if path.exists() && path.is_dir() && seen.insert(path.clone()) {
+                mount_points.push((path, protocol.to_string()));
+            }
+        };
 
         #[cfg(target_os = "linux")]
         {
-            // Read active kernel mount table from /proc/mounts
+            // Read active kernel mount table from /proc/mounts (with octal unescaping)
             if let Ok(contents) = fs::read_to_string("/proc/mounts") {
                 for line in contents.lines() {
                     let parts: Vec<&str> = line.split_whitespace().collect();
                     if parts.len() >= 2 {
                         let dev = parts[0];
-                        let target = parts[1];
+                        let target = Self::unescape_proc_mounts_path(parts[1]);
 
-                        // Filter for real block devices (e.g., /dev/sd*, /dev/nvme*, /dev/mmcblk*)
+                        // 1. Real block devices (e.g., /dev/sd*, /dev/nvme*, /dev/mmcblk*)
                         if dev.starts_with("/dev/") {
-                            let path = PathBuf::from(target);
-                            // Exclude system core root/boot/home directories
+                            let path = PathBuf::from(&target);
                             if target != "/"
                                 && !target.starts_with("/boot")
                                 && !target.starts_with("/sys")
                                 && !target.starts_with("/proc")
                                 && !target.starts_with("/dev")
+                                && !target.starts_with("/snap")
+                                && !target.starts_with("/var")
+                                && !target.starts_with("/home")
                             {
-                                if path.exists() && path.is_dir() {
-                                    mount_points.push(path);
+                                push_unique(path, "usb-storage");
+                            }
+                        } else if dev == "gvfsd-fuse" || target.ends_with("/gvfs") {
+                            // 2. GVFS user-space MTP / PTP (gphoto2) camera mounts
+                            let gvfs_root = PathBuf::from(&target);
+                            if let Ok(entries) = fs::read_dir(&gvfs_root) {
+                                for entry in entries.flatten() {
+                                    let p = entry.path();
+                                    let name = entry.file_name().to_string_lossy().to_lowercase();
+                                    if name.starts_with("gphoto2:") {
+                                        push_unique(p, "ptp");
+                                    } else if name.starts_with("mtp:") {
+                                        push_unique(p, "mtp");
+                                    } else {
+                                        push_unique(p, "mtp");
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+
+            // 3. Fallback scan of /run/user/*/gvfs and /media/*, /run/media/* for automounted cards
+            if let Ok(run_user) = fs::read_dir("/run/user") {
+                for uid_entry in run_user.flatten() {
+                    let gvfs_dir = uid_entry.path().join("gvfs");
+                    if gvfs_dir.is_dir() {
+                        if let Ok(entries) = fs::read_dir(&gvfs_dir) {
+                            for entry in entries.flatten() {
+                                let p = entry.path();
+                                let name = entry.file_name().to_string_lossy().to_lowercase();
+                                let proto = if name.starts_with("gphoto2:") {
+                                    "ptp"
+                                } else {
+                                    "mtp"
+                                };
+                                push_unique(p, proto);
+                            }
+                        }
+                    }
+                }
+            }
+
+            for base in ["/media", "/run/media"] {
+                let base_path = Path::new(base);
+                if base_path.is_dir() {
+                    if let Ok(users) = fs::read_dir(base_path) {
+                        for user_entry in users.flatten() {
+                            let u_path = user_entry.path();
+                            if u_path.is_dir() {
+                                if let Ok(vols) = fs::read_dir(&u_path) {
+                                    for vol in vols.flatten() {
+                                        push_unique(vol.path(), "usb-storage");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            notes.push("Linux 偵測來源：/proc/mounts、GVFS (MTP/PTP)、/media".to_string());
         }
 
         #[cfg(target_os = "macos")]
@@ -156,11 +314,10 @@ impl StorageDetector {
             if let Ok(entries) = fs::read_dir("/Volumes") {
                 for entry in entries.flatten() {
                     let p = entry.path();
-                    if p.is_dir() {
-                        mount_points.push(p);
-                    }
+                    push_unique(p, "usb-storage");
                 }
             }
+            notes.push("macOS 偵測來源：/Volumes".to_string());
         }
 
         #[cfg(target_os = "windows")]
@@ -168,13 +325,12 @@ impl StorageDetector {
             for drive_letter in b'D'..=b'Z' {
                 let drive_str = format!("{}:\\", drive_letter as char);
                 let path = PathBuf::from(&drive_str);
-                if path.exists() {
-                    mount_points.push(path);
-                }
+                push_unique(path, "usb-storage");
             }
+            notes.push("Windows 偵測來源：磁碟機代號 D–Z".to_string());
         }
 
-        mount_points
+        (mount_points, notes)
     }
 
     /// Find the first image in directory recursively for binary EXIF extraction
@@ -269,7 +425,13 @@ impl StorageDetector {
         if let Ok(entries) = fs::read_dir(dir) {
             // Group files in current directory by file stem to seamlessly pair RAW + JPEG/Image
             let mut sub_dirs = Vec::new();
-            let mut stem_groups: HashMap<String, (Option<(PathBuf, String, u64)>, Option<(PathBuf, String, u64)>)> = HashMap::new();
+            let mut stem_groups: HashMap<
+                String,
+                (
+                    Option<(PathBuf, String, u64)>,
+                    Option<(PathBuf, String, u64)>,
+                ),
+            > = HashMap::new();
 
             for entry in entries.flatten() {
                 let path = entry.path();
@@ -283,7 +445,8 @@ impl StorageDetector {
                     if is_raw || is_img {
                         let filename = entry.file_name().to_string_lossy().to_string();
                         let file_size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                        let stem = path.file_stem()
+                        let stem = path
+                            .file_stem()
                             .map(|s| s.to_string_lossy().to_string().to_uppercase())
                             .unwrap_or_else(|| filename.to_uppercase());
 
@@ -312,9 +475,15 @@ impl StorageDetector {
                 if let Some((raw_opt, jpeg_opt)) = stem_groups.remove(&stem) {
                     let frame_no = format!("{:02}A", items.len() + 1);
                     match (raw_opt, jpeg_opt) {
-                        (Some((raw_path, raw_ext, raw_size)), Some((jpg_path, _jpg_ext, _jpg_size))) => {
+                        (
+                            Some((raw_path, raw_ext, raw_size)),
+                            Some((jpg_path, _jpg_ext, _jpg_size)),
+                        ) => {
                             // RAW + JPEG Pair (Prioritize RAW as primary plate, attach JPEG as sidecar)
-                            let filename = raw_path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                            let filename = raw_path
+                                .file_name()
+                                .map(|f| f.to_string_lossy().to_string())
+                                .unwrap_or_default();
                             items.push(RawPhotoItem {
                                 file_path: raw_path.to_string_lossy().to_string(),
                                 filename,
@@ -328,7 +497,10 @@ impl StorageDetector {
                         }
                         (Some((raw_path, raw_ext, raw_size)), None) => {
                             // Single RAW
-                            let filename = raw_path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                            let filename = raw_path
+                                .file_name()
+                                .map(|f| f.to_string_lossy().to_string())
+                                .unwrap_or_default();
                             items.push(RawPhotoItem {
                                 file_path: raw_path.to_string_lossy().to_string(),
                                 filename,
@@ -342,7 +514,10 @@ impl StorageDetector {
                         }
                         (None, Some((jpg_path, jpg_ext, jpg_size))) => {
                             // Single Image / JPEG
-                            let filename = jpg_path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                            let filename = jpg_path
+                                .file_name()
+                                .map(|f| f.to_string_lossy().to_string())
+                                .unwrap_or_default();
                             items.push(RawPhotoItem {
                                 file_path: jpg_path.to_string_lossy().to_string(),
                                 filename,
@@ -360,8 +535,44 @@ impl StorageDetector {
             }
 
             for sub_dir in sub_dirs {
-                Self::collect_photos_with_stats(&sub_dir, items, skipped_count, skipped_exts, depth + 1);
+                Self::collect_photos_with_stats(
+                    &sub_dir,
+                    items,
+                    skipped_count,
+                    skipped_exts,
+                    depth + 1,
+                );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StorageDetector;
+
+    #[test]
+    fn test_unescape_proc_mounts_path() {
+        assert_eq!(
+            StorageDetector::unescape_proc_mounts_path("/media/alvin/EOS\\040DIGITAL"),
+            "/media/alvin/EOS DIGITAL"
+        );
+        assert_eq!(
+            StorageDetector::unescape_proc_mounts_path("/media/alvin/NIKON\\040Z6\\011II"),
+            "/media/alvin/NIKON Z6\tII"
+        );
+    }
+
+    #[test]
+    fn test_find_dcim_dir_nested_mtp() {
+        let base = std::env::temp_dir().join("slipknot_test_mtp_mount");
+        let nested_dcim = base.join("store_00010001").join("DCIM");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&nested_dcim).unwrap();
+
+        let found = StorageDetector::find_dcim_dir(&base);
+        assert_eq!(found, Some(nested_dcim));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
