@@ -408,7 +408,7 @@
     {/if}
   </main>
 
-  {#if mobileDrawerState.activeMobileDrawer !== "none" && workspaceUi.activeTab !== "retouch"}
+  {#if workspaceUi.activeTab === "catalog" && photoLibrary.flaggedCount > 0 && mobileDrawerState.activeMobileDrawer === "tuning"}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div

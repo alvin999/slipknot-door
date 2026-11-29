@@ -1,5 +1,6 @@
 import { KeyVaultService } from "$lib/services/keyVaultService";
 import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
+import { mobileDrawerState } from "$lib/stores/mobileDrawer.svelte";
 import {
   photoLibrary,
   type PhotoPlateItem,
@@ -61,9 +62,19 @@ function createWorkspaceUiState() {
     retouchViewRef?.triggerRender?.();
   }
 
+  /**
+   * 切換工作區分頁並同步收合行動端抽屜，避免抽屜遮罩殘留於其他分頁
+   */
+  function setActiveTab(tab: ModuleTab) {
+    if (activeTab !== tab) {
+      activeTab = tab;
+      mobileDrawerState.openMobileDrawer("none");
+    }
+  }
+
   function openRetouchForPhoto(plate: PhotoPlateItem) {
     photoLibrary.selectPhoto(plate);
-    activeTab = "retouch";
+    setActiveTab("retouch");
     requestAnimationFrame(() => {
       triggerWebglRender();
     });
@@ -82,7 +93,7 @@ function createWorkspaceUiState() {
     if (target) {
       photoLibrary.selectPhoto(target);
     }
-    activeTab = "retouch";
+    setActiveTab("retouch");
     requestAnimationFrame(() => {
       triggerWebglRender();
     });
@@ -90,12 +101,12 @@ function createWorkspaceUiState() {
 
   // 步驟二：前往批次導出頁面
   function goToExport() {
-    activeTab = "export";
+    setActiveTab("export");
   }
 
   // 返回膠卷目錄挑圖
   function goToCatalog() {
-    activeTab = "catalog";
+    setActiveTab("catalog");
   }
 
   return {
@@ -103,7 +114,7 @@ function createWorkspaceUiState() {
       return activeTab;
     },
     set activeTab(value: ModuleTab) {
-      activeTab = value;
+      setActiveTab(value);
     },
     get retouchViewRef() {
       return retouchViewRef;
