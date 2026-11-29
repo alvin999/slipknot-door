@@ -334,6 +334,74 @@
     };
   });
 
+  // 行動端點選 AI 辨識標題膠囊時，就地展開詳細分析卡片（避免開啟整個抽屜後還要上滑）
+  let isMobileAiDetailOpen = $state<boolean>(false);
+
+  const mobileAiDetail = $derived.by(() => {
+    const sceneTitle =
+      activePhoto?.aiDecision?.scene_title ||
+      activePhoto?.aiDecision?.scene_type ||
+      currentAiSceneTitle ||
+      (activePhoto?.sceneTag && activePhoto.sceneTag !== "本機相簿幀"
+        ? activePhoto.sceneTag
+        : "") ||
+      t("darkroom.aiDeveloped");
+    const recommendedMood =
+      activePhoto?.aiDecision?.recommended_mood ||
+      aiPipeline.aiRecommendedMood ||
+      "";
+    const profileLabel = formatProfileShortName(activePhoto?.appliedProfile);
+    const styleInsight =
+      activePhoto?.aiDecision?.style_insight ||
+      aiPipeline.aiStyleInsight ||
+      "";
+    const cropRationale =
+      activePhoto?.aiDecision?.crop_rationale ||
+      propsAiCropRationale ||
+      darkroomState.aiCropRationale ||
+      "";
+    const visionTags =
+      activePhoto?.aiDecision?.tags &&
+      activePhoto.aiDecision.tags.length > 0
+        ? activePhoto.aiDecision.tags
+        : aiPipeline.aiVisionTags || [];
+
+    return {
+      sceneTitle,
+      recommendedMood,
+      profileLabel,
+      styleInsight,
+      cropRationale,
+      visionTags,
+    };
+  });
+
+  $effect(() => {
+    const _photoId = activePhoto?.id;
+    const _drawerOpen = isMobileDrawerOpen;
+    const _status = mobileAiPill.status;
+    if (_drawerOpen || _status !== "done") {
+      isMobileAiDetailOpen = false;
+    }
+    void _photoId;
+  });
+
+  $effect(() => {
+    const _photoId = activePhoto?.id;
+    untrack(() => {
+      isMobileAiDetailOpen = false;
+    });
+    void _photoId;
+  });
+
+  function handleMobileAiPillClick(): void {
+    if (mobileAiPill.status === "done") {
+      isMobileAiDetailOpen = !isMobileAiDetailOpen;
+      return;
+    }
+    onOpenAiDrawer?.();
+  }
+
   // 參數解析：優先使用傳入的 prop，若未傳入則使用 darkroomState
   const currentMonochrome = $derived(
     propsMonochrome ?? darkroomState.monochrome,
@@ -1545,11 +1613,16 @@
         mobileAiPill.status === "batch"}
       class:is-phase2={mobileAiPill.isPhase2}
       class:is-done={mobileAiPill.status === "done"}
+      class:is-detail-open={isMobileAiDetailOpen &&
+        mobileAiPill.status === "done"}
     >
       <button
         type="button"
         class="ai-pill-main"
-        onclick={() => onOpenAiDrawer?.()}
+        onclick={handleMobileAiPillClick}
+        aria-expanded={mobileAiPill.status === "done"
+          ? isMobileAiDetailOpen
+          : undefined}
         title={t("darkroom.aiCapsuleTitle")}
       >
         {#if (mobileAiPill.status === "running" || mobileAiPill.status === "batch") && mobileAiPill.analyzingThumb}
@@ -1599,7 +1672,8 @@
       {:else if mobileAiPill.status === "done"}
         <span
           class="ai-pill-chevron material-symbols-outlined"
-          aria-hidden="true">chevron_right</span
+          aria-hidden="true"
+          >{isMobileAiDetailOpen ? "expand_more" : "expand_less"}</span
         >
       {/if}
 
@@ -1610,6 +1684,128 @@
         ></div>
       {/if}
     </div>
+
+    {#if isMobileAiDetailOpen && mobileAiPill.status === "done"}
+      <div
+        class="mobile-ai-detail-backdrop"
+        onclick={() => (isMobileAiDetailOpen = false)}
+        aria-hidden="true"
+      ></div>
+      <div
+        class="mobile-ai-detail-sheet hairline-all"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("aiAssist.reportTitle")}
+      >
+        <div class="mobile-ai-detail-header hairline-b">
+          <div class="mobile-ai-detail-title-row">
+            <span class="mobile-ai-detail-dot"></span>
+            <span class="mobile-ai-detail-title font-mono"
+              >{t("aiAssist.reportTitle")}</span
+            >
+            {#if mobileAiDetail.recommendedMood}
+              <span class="mobile-ai-detail-mood font-mono"
+                >⚡ {mobileAiDetail.recommendedMood}</span
+              >
+            {/if}
+          </div>
+          <button
+            type="button"
+            class="mobile-ai-detail-close"
+            onclick={() => (isMobileAiDetailOpen = false)}
+            aria-label="Close"
+          >
+            <span class="material-symbols-outlined" style="font-size: 16px;"
+              >close</span
+            >
+          </button>
+        </div>
+
+        <div class="mobile-ai-detail-body custom-scroll">
+          <div class="mobile-ai-detail-summary">
+            <div class="mobile-ai-summary-cell">
+              <span class="mobile-ai-summary-label font-mono">判讀場景</span>
+              <span class="mobile-ai-summary-value font-headline"
+                >{mobileAiDetail.sceneTitle}</span
+              >
+            </div>
+            <div class="mobile-ai-summary-cell">
+              <span class="mobile-ai-summary-label font-mono">套用色彩檔</span>
+              <span class="mobile-ai-summary-value profile font-mono"
+                >{mobileAiDetail.profileLabel}</span
+              >
+            </div>
+          </div>
+
+          {#if mobileAiDetail.styleInsight}
+            <div class="mobile-ai-detail-block">
+              <div class="mobile-ai-block-title font-mono">
+                <span class="material-symbols-outlined" style="font-size: 14px;"
+                  >lightbulb</span
+                >
+                <span>{t("aiAssist.rationaleTitle")}</span>
+              </div>
+              <p class="mobile-ai-block-text font-body">
+                {mobileAiDetail.styleInsight}
+              </p>
+            </div>
+          {/if}
+
+          {#if mobileAiDetail.cropRationale}
+            <div class="mobile-ai-detail-block crop">
+              <div class="mobile-ai-block-title font-mono">
+                <span class="material-symbols-outlined" style="font-size: 14px;"
+                  >crop</span
+                >
+                <span>{t("aiAssist.cropAdviceTitle")}</span>
+              </div>
+              <p class="mobile-ai-block-text font-body">
+                {mobileAiDetail.cropRationale}
+              </p>
+            </div>
+          {/if}
+
+          {#if mobileAiDetail.visionTags.length > 0}
+            <div class="mobile-ai-detail-tags">
+              {#each mobileAiDetail.visionTags as tag}
+                <span class="mobile-ai-tag-chip font-mono">#{tag}</span>
+              {/each}
+            </div>
+          {/if}
+        </div>
+
+        <div class="mobile-ai-detail-actions hairline-t">
+          {#if hasAiBaseline && isModifiedFromAi && onRestoreAiTuning}
+            <button
+              type="button"
+              class="mobile-ai-action-secondary font-mono"
+              onclick={() => {
+                onRestoreAiTuning?.();
+                isMobileAiDetailOpen = false;
+              }}
+            >
+              <span class="material-symbols-outlined" style="font-size: 14px;"
+                >settings_backup_restore</span
+              >
+              <span>{t("darkroom.restoreAi")}</span>
+            </button>
+          {/if}
+          <button
+            type="button"
+            class="mobile-ai-action-primary font-mono"
+            onclick={() => {
+              isMobileAiDetailOpen = false;
+              onOpenAiDrawer?.();
+            }}
+          >
+            <span class="material-symbols-outlined" style="font-size: 14px;"
+              >auto_awesome</span
+            >
+            <span>開啟 AI 助手微調</span>
+          </button>
+        </div>
+      </div>
+    {/if}
   {:else}
     <!-- Empty State -->
     <div class="empty-stage-box">
@@ -2978,6 +3174,243 @@
       background: linear-gradient(90deg, var(--amber-highlight), #f5c37e);
       transition: width 0.25s ease;
       pointer-events: none;
+    }
+
+    .mobile-ai-status-pill.is-detail-open {
+      border-color: var(--amber-highlight);
+      background-color: rgba(212, 163, 115, 0.14);
+    }
+
+    .mobile-ai-detail-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(2px);
+      z-index: 1040;
+    }
+
+    .mobile-ai-detail-sheet {
+      position: fixed;
+      left: 10px;
+      right: 10px;
+      bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+      max-height: 62dvh;
+      display: flex;
+      flex-direction: column;
+      background: rgba(16, 17, 21, 0.97);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(212, 163, 115, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85);
+      z-index: 1050;
+      overflow: hidden;
+      animation: mobile-ai-detail-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes mobile-ai-detail-in {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .mobile-ai-detail-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 12px;
+      background: rgba(255, 255, 255, 0.02);
+      flex-shrink: 0;
+    }
+
+    .mobile-ai-detail-title-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .mobile-ai-detail-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--amber-highlight);
+      box-shadow: 0 0 8px rgba(212, 163, 115, 0.65);
+      flex-shrink: 0;
+    }
+
+    .mobile-ai-detail-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--parchment-bright);
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .mobile-ai-detail-mood {
+      font-size: 10px;
+      color: var(--amber-highlight);
+      background: rgba(212, 163, 115, 0.12);
+      border: 1px solid rgba(212, 163, 115, 0.3);
+      padding: 1px 7px;
+      border-radius: 999px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .mobile-ai-detail-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-slate);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--parchment-dim);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .mobile-ai-detail-body {
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .mobile-ai-detail-summary {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .mobile-ai-summary-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--hairline-slate);
+      min-width: 0;
+    }
+
+    .mobile-ai-summary-label {
+      font-size: 9.5px;
+      color: var(--parchment-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .mobile-ai-summary-value {
+      font-size: 12.5px;
+      color: var(--parchment-bright);
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .mobile-ai-summary-value.profile {
+      font-size: 11.5px;
+      color: var(--amber-highlight);
+    }
+
+    .mobile-ai-detail-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: rgba(212, 163, 115, 0.06);
+      border: 1px solid rgba(212, 163, 115, 0.18);
+    }
+
+    .mobile-ai-detail-block.crop {
+      background: rgba(96, 165, 250, 0.06);
+      border-color: rgba(96, 165, 250, 0.2);
+    }
+
+    .mobile-ai-block-title {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.5px;
+      color: var(--amber-highlight);
+      font-weight: 600;
+    }
+
+    .mobile-ai-detail-block.crop .mobile-ai-block-title {
+      color: #93c5fd;
+    }
+
+    .mobile-ai-block-text {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--parchment-bright);
+      white-space: pre-wrap;
+    }
+
+    .mobile-ai-detail-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .mobile-ai-tag-chip {
+      font-size: 10px;
+      color: var(--parchment-muted);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline-slate);
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .mobile-ai-detail-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.02);
+      flex-shrink: 0;
+    }
+
+    .mobile-ai-action-secondary,
+    .mobile-ai-action-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mobile-ai-action-secondary {
+      background: rgba(226, 157, 82, 0.1);
+      border: 1px solid rgba(226, 157, 82, 0.35);
+      color: var(--amber-highlight);
+    }
+
+    .mobile-ai-action-primary {
+      flex: 1;
+      background: rgba(212, 163, 115, 0.18);
+      border: 1px solid rgba(212, 163, 115, 0.5);
+      color: var(--parchment-bright);
     }
 
     .plate-tag-bar {
