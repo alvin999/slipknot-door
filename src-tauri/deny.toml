@@ -3,7 +3,10 @@
 
 [advisories]
 version = 2
-ignore = []
+ignore = [
+  # Tauri v2 在 Linux 端透過 gtk3-rs 間接依賴 glib 0.18.5，上游修復需至 0.20+，且本專案未使用 VariantStrIter
+  "RUSTSEC-2024-0429",
+]
 
 [licenses]
 version = 2

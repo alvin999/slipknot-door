@@ -25,9 +25,6 @@ const apiKey = process.argv[2] || process.env.GEMINI_API_KEY;
 const rawPathInput = process.argv[3];
 const modelName = process.argv[4] || 'gemini-flash-latest';
 
-// 啟用 SSL 憑證鏈寬容處理（避免開發者本機代理、防毒軟體 HTTPS 掃描或公司內部憑證鏈中斷 fetch）
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-
 console.log('╔══════════════════════════════════════════════════════════════════════╗');
 console.log('║  🔬 [SLIPKNOT BENCHMARK] 真實相機 RAW 影像推論管線端對端精準測速工具   ║');
 console.log('╚══════════════════════════════════════════════════════════════════════╝\n');
@@ -189,7 +186,7 @@ async function runBenchmark() {
 
   const globalStart = Date.now();
 
-  console.log(`🔑 金鑰遮罩：${apiKey.slice(0, 6)}...${apiKey.slice(-4)}`);
+  console.log(`🔑 金鑰狀態：已提供（長度 ${apiKey.length} 字元）`);
   console.log(`🤖 目標多模態模型：${modelName}`);
 
   let jpegBase64 = DUMMY_BASE64_JPEG;

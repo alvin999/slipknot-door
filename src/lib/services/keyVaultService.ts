@@ -50,7 +50,7 @@ export class KeyVaultService {
     masterPassword?: string
   ): Promise<void> {
     if (modelProvider === 'ollama') {
-      this.setOllamaEndpoint(apiKey);
+      // Ollama 使用本地端點 URL，不應透過 saveKey 儲存金鑰；請改用 setOllamaEndpoint
       return;
     }
     if (!apiKey || apiKey.trim() === '') {
