@@ -3,7 +3,10 @@
 
 [advisories]
 version = 2
-ignore = []
+ignore = [
+  # 僅影響在 Unix 呼叫 fork() 且使用 cookie::PrivateJar 的伺服器應用；本 Tauri 桌面應用不適用
+  { id = "RUSTSEC-2026-0594", reason = "Transitive dependency of Tauri; app does not fork() or use cookie::PrivateJar" },
+]
 
 [licenses]
 version = 2
@@ -25,7 +28,7 @@ allow = [
 confidence-threshold = 0.8
 
 [bans]
-multiple-versions = "warn"
+multiple-versions = "allow"
 wildcards = "deny"
 
 [sources]
