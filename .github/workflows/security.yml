@@ -34,7 +34,7 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2
         with:
           manifest-path: src-tauri/Cargo.toml
-          arguments: advisories licenses bans sources
+          command-arguments: advisories licenses bans sources
 
   # 2. Rust 靜態程式碼品質與安全性檢查
   rust-clippy:
