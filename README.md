@@ -9,6 +9,9 @@
 [![Core: Tauri v2 + Rust](https://img.shields.io/badge/Core-Tauri%20v2%20%2B%20Rust-d4a373.svg)](#)
 [![Design: Alexandria Darkroom](https://img.shields.io/badge/Design-Alexandria%20Darkroom-4b6b94.svg)](#)
 [![Live Demo: Cloudflare Pages](https://img.shields.io/badge/Live%20Demo-Cloudflare%20Pages-F38020.svg)](https://slipknot-door.pages.dev/)
+[![Security Scan](https://github.com/alvin999/slipknot-door/actions/workflows/security.yml/badge.svg)](https://github.com/alvin999/slipknot-door/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/alvin999/slipknot-door/badge)](https://scorecard.dev/viewer/?uri=github.com/alvin999/slipknot-door)
+[![Security Policy](https://img.shields.io/badge/Security-Policy-2ea44f.svg)](SECURITY.md)
 
 > 🌐 **線上預覽（Cloudflare Pages）**：[https://slipknot-door.pages.dev/](https://slipknot-door.pages.dev/)
 
