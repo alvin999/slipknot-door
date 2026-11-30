@@ -1,0 +1,33 @@
+name: Cargo Lock Update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-cargo-lock:
+    name: Update Cargo.lock Security Patches
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Update vulnerable & yanked crates in Cargo.lock
+        run: cargo update --manifest-path src-tauri/Cargo.toml -p url -p cookie -p async-executor
+
+      - name: Commit and push Cargo.lock
+        run: |
+          if git diff --quiet src-tauri/Cargo.lock; then
+            echo "Cargo.lock already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src-tauri/Cargo.lock
+          git commit -m "chore(deps): update url, cookie, and async-executor in Cargo.lock"
+          git push
