@@ -57,7 +57,7 @@ Respond ONLY with raw JSON matching this schema:
 
 async function runDiagnostic() {
   console.log(`📡 目標模型：${modelName}`);
-  console.log(`🔑 金鑰狀態：已提供（長度 ${apiKey.length} 字元）`);
+  console.log('🔑 金鑰狀態：已提供');
   console.log('----------------------------------------------------------------');
 
   // 步驟 1: 網路連線與模型可用性測試

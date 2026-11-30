@@ -186,7 +186,7 @@ async function runBenchmark() {
 
   const globalStart = Date.now();
 
-  console.log(`🔑 金鑰狀態：已提供（長度 ${apiKey.length} 字元）`);
+  console.log('🔑 金鑰狀態：已提供');
   console.log(`🤖 目標多模態模型：${modelName}`);
 
   let jpegBase64 = DUMMY_BASE64_JPEG;
