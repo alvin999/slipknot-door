@@ -30,16 +30,7 @@ jobs:
       - name: Run npm audit (high/critical)
         run: npm audit --package-lock-only --audit-level=high
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-
-      - name: Run cargo-audit
-        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: src-tauri
-
-      - name: Run cargo-deny
+      - name: Run cargo-deny (RustSec advisories, licenses, bans)
         uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2
         with:
           arguments: --manifest-path src-tauri/Cargo.toml check
