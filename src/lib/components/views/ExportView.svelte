@@ -206,7 +206,7 @@
     (getStored(STORAGE_KEY_PRESET) as ExportPresetId) || "high";
   const initialFormat =
     (getStored(STORAGE_KEY_FORMAT) as ExportFormat) || "jpeg";
-  const initialQuality = Number(getStored(STORAGE_KEY_QUALITY)) || 0.95;
+  const initialQuality = Number(getStored(STORAGE_KEY_QUALITY)) || 1.0;
   const initialSizePreset =
     (getStored(STORAGE_KEY_SIZE_PRESET) as ExportSizePreset) || "original";
   const initialCustomEdge = Number(getStored(STORAGE_KEY_CUSTOM_EDGE)) || 2048;
@@ -266,10 +266,10 @@
       onSetExportMode("modeA");
     } else if (preset === "high") {
       exportFormat = "jpeg";
-      exportQuality = 0.95;
+      exportQuality = 1.0;
       sizePreset = "original";
       colorSpace = "DisplayP3";
-      onSetExportMode("modeA");
+      onSetExportMode("modeB");
     } else if (preset === "archive") {
       exportFormat = "png";
       exportQuality = 1.0;
@@ -904,7 +904,7 @@
                 <div class="pipe-card-top font-mono">
                   <span class="material-symbols-outlined icon amber">share</span
                   >
-                  <span class="pipe-badge amber">IG / Threads</span>
+                  <span class="pipe-badge amber">sRGB</span>
                 </div>
                 <div class="pipe-name font-headline">{t("export.presetSocialTitle")}</div>
                 <div class="pipe-note font-mono">

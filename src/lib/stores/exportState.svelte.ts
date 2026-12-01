@@ -8,6 +8,7 @@ import {
   ExportService,
   getExportExtension,
   getExportMimeType,
+  type ExportColorSpace,
   type ExportFormat,
   type WebExportDestination,
 } from "$lib/services/exportService";
@@ -101,6 +102,11 @@ export class ExportPipelineStore {
       const format = resolvedOpts.format;
       const quality = resolvedOpts.quality;
       const maxLongEdge = resolvedOpts.maxLongEdge;
+      const exportColorSpace: ExportColorSpace =
+        typeof localStorage !== "undefined" &&
+        localStorage.getItem("slipknot_export_color_space") === "sRGB"
+          ? "sRGB"
+          : "DisplayP3";
       const currentCrop = activePhoto.crop || darkroomState.buildCropSnapshot();
 
       const blob = await ExportService.renderPhotoToBlob({
@@ -134,6 +140,7 @@ export class ExportPipelineStore {
         format,
         quality,
         maxLongEdge,
+        colorSpace: exportColorSpace,
         profileDefaults: lutCatalog.allProfiles,
         customLuts: lutCatalog.userCustomLuts,
       });
@@ -211,6 +218,12 @@ export class ExportPipelineStore {
           ? 0.95
           : 1.0);
     const maxLongEdge = options?.maxLongEdge ?? null;
+    const exportColorSpace: ExportColorSpace =
+      options?.colorSpace ??
+      (typeof localStorage !== "undefined" &&
+      localStorage.getItem("slipknot_export_color_space") === "sRGB"
+        ? "sRGB"
+        : "DisplayP3");
     const ext = getExportExtension(exportFormat);
 
     const targetDir =
@@ -278,6 +291,7 @@ export class ExportPipelineStore {
           format: exportFormat,
           quality: exportQuality,
           maxLongEdge,
+          colorSpace: exportColorSpace,
           profileDefaults: lutCatalog.allProfiles,
           customLuts: lutCatalog.userCustomLuts,
         });

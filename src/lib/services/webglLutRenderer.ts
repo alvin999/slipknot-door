@@ -739,6 +739,24 @@ export class WebglLutRenderer {
     gl.bindVertexArray(null);
   }
 
+  public setColorSpace(colorSpace: 'srgb' | 'display-p3'): void {
+    if (!this.gl) return;
+    const glAny = this.gl as WebGL2RenderingContext & {
+      drawingBufferColorSpace?: PredefinedColorSpace;
+      unpackColorSpace?: PredefinedColorSpace;
+    };
+    try {
+      if ('drawingBufferColorSpace' in glAny) {
+        glAny.drawingBufferColorSpace = colorSpace;
+      }
+      if ('unpackColorSpace' in glAny) {
+        glAny.unpackColorSpace = colorSpace;
+      }
+    } catch (err) {
+      console.warn(`[WebglLutRenderer] Failed to set colorSpace to ${colorSpace}:`, err);
+    }
+  }
+
   public exportBlob(type: string = 'image/jpeg', quality: number = 0.95): Promise<Blob | null> {
     return new Promise((resolve) => {
       if (!this.gl || !this.gl.canvas) {

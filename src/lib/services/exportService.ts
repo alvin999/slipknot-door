@@ -11,6 +11,7 @@ import type { CustomLutRecord } from './customLutService';
 import { hasActiveCropGeometry, renderGeometryToCanvas } from '../utils/cropGeometry';
 
 export type ExportFormat = 'jpeg' | 'png' | 'webp';
+export type ExportColorSpace = 'sRGB' | 'DisplayP3';
 export type WebExportDestination = 'share' | 'download';
 
 export function getExportMimeType(format: ExportFormat = 'jpeg'): string {
@@ -85,6 +86,7 @@ export interface RenderPhotoOptions {
   format?: ExportFormat;
   quality?: number;
   maxLongEdge?: number | null;
+  colorSpace?: ExportColorSpace;
   profileDefaults?: {
     id: string;
     evDefault: number;
@@ -297,6 +299,10 @@ export class ExportService {
         this.exportRenderer.initialize(this.exportCanvas);
       }
 
+      const canvasColorSpace: PredefinedColorSpace =
+        options.colorSpace === 'DisplayP3' ? 'display-p3' : 'srgb';
+      this.exportRenderer.setColorSpace(canvasColorSpace);
+
       if (options.customLuts && options.customLuts.length > 0) {
         this.exportRenderer.registerCustomLuts(options.customLuts);
       }
@@ -353,7 +359,7 @@ export class ExportService {
         return await this.exportRenderer.exportBlob(mimeType, quality);
       }
 
-      const outCanvas = renderGeometryToCanvas(this.exportCanvas, crop, maxLongEdge);
+      const outCanvas = renderGeometryToCanvas(this.exportCanvas, crop, maxLongEdge, canvasColorSpace);
       return new Promise<Blob | null>((resolve) => {
         outCanvas.toBlob((blob) => resolve(blob), mimeType, quality);
       });

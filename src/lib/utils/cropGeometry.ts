@@ -176,6 +176,17 @@ export function computeInscribedCropForRotation(
   };
 }
 
+function get2dContext(
+  canvas: HTMLCanvasElement,
+  colorSpace: PredefinedColorSpace = 'srgb'
+): CanvasRenderingContext2D | null {
+  try {
+    return canvas.getContext('2d', { colorSpace }) || canvas.getContext('2d');
+  } catch {
+    return canvas.getContext('2d');
+  }
+}
+
 /**
  * 將裁切、旋轉、垂直/水平梯形透視校正與翻轉套用至 2D Canvas（供匯出與離屏縮圖共用）
  * 透視模型對齊 DarkroomViewport 的 CSS `perspective(1000px) rotateX(-kv) rotateY(kh)`。
@@ -183,7 +194,8 @@ export function computeInscribedCropForRotation(
 export function renderGeometryToCanvas(
   sourceCanvas: HTMLCanvasElement,
   crop: Partial<CropGeometry> | undefined,
-  maxLongEdge: number | null = null
+  maxLongEdge: number | null = null,
+  colorSpace: PredefinedColorSpace = 'srgb'
 ): HTMLCanvasElement {
   const w = sourceCanvas.width;
   const h = sourceCanvas.height;
@@ -216,7 +228,7 @@ export function renderGeometryToCanvas(
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = w;
     tempCanvas.height = h;
-    const tempCtx = tempCanvas.getContext('2d');
+    const tempCtx = get2dContext(tempCanvas, colorSpace);
     if (tempCtx) {
       tempCtx.imageSmoothingEnabled = true;
       tempCtx.imageSmoothingQuality = 'high';
@@ -226,7 +238,7 @@ export function renderGeometryToCanvas(
         const rotCanvas = document.createElement('canvas');
         rotCanvas.width = w;
         rotCanvas.height = h;
-        const rotCtx = rotCanvas.getContext('2d');
+        const rotCtx = get2dContext(rotCanvas, colorSpace);
         if (rotCtx) {
           rotCtx.imageSmoothingEnabled = true;
           rotCtx.imageSmoothingQuality = 'high';
@@ -258,7 +270,7 @@ export function renderGeometryToCanvas(
             const khCanvas = document.createElement('canvas');
             khCanvas.width = w;
             khCanvas.height = h;
-            const khCtx = khCanvas.getContext('2d');
+            const khCtx = get2dContext(khCanvas, colorSpace);
             if (khCtx) {
               const khRad = (kh * Math.PI) / 180;
               const sinY = Math.sin(khRad);
@@ -303,7 +315,7 @@ export function renderGeometryToCanvas(
   const outCanvas = document.createElement('canvas');
   outCanvas.width = outW;
   outCanvas.height = outH;
-  const outCtx = outCanvas.getContext('2d');
+  const outCtx = get2dContext(outCanvas, colorSpace);
   if (!outCtx) return transformedCanvas;
 
   outCtx.imageSmoothingEnabled = true;
