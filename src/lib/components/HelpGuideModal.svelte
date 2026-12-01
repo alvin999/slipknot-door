@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { i18nStore, t } from '$lib/i18n';
-  import { HELP_SHORTCUT_GROUPS } from '$lib/i18n/helpGuideData';
+  import { i18nStore, t } from '#lib/i18n';
+  import { HELP_SHORTCUT_GROUPS } from '#lib/i18n/helpGuideData';
 
   interface Props {
     isOpen?: boolean;

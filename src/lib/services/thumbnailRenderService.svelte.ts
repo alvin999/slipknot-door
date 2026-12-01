@@ -6,12 +6,12 @@
  * 3. AI 雙圖閉環覆審 (Pass 1 -> Critic) 1024px 預覽快速渲染
  */
 
-import { WebglLutRenderer } from "$lib/services/webglLutRenderer";
-import { lutCatalog } from "$lib/stores/lutCatalog.svelte";
-import { darkroomState } from "$lib/stores/darkroomState.svelte";
-import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
-import type { CustomLutRecord } from "$lib/services/customLutService";
-import { hasActiveCropGeometry, renderGeometryToCanvas } from "$lib/utils/cropGeometry";
+import { WebglLutRenderer } from "#lib/services/webglLutRenderer";
+import { lutCatalog } from "#lib/stores/lutCatalog.svelte";
+import { darkroomState } from "#lib/stores/darkroomState.svelte";
+import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
+import type { CustomLutRecord } from "#lib/services/customLutService";
+import { hasActiveCropGeometry, renderGeometryToCanvas } from "#lib/utils/cropGeometry";
 
 export class ThumbnailRenderService {
   // 1. 目錄縮圖離屏渲染器與佇列

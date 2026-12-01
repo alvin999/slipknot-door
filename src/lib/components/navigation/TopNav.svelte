@@ -3,14 +3,14 @@
     IngestionService,
     type CameraMountInfo,
     type RecentDirectoryEntry,
-  } from "$lib/services/ingestionService";
+  } from "#lib/services/ingestionService";
   import {
     i18nStore,
     LOCALE_LABELS,
     LOCALE_SHORT_LABELS,
     SUPPORTED_LOCALES,
     t,
-  } from "$lib/i18n";
+  } from "#lib/i18n";
 
   type ModuleTab = "catalog" | "retouch" | "profiles" | "export" | "devices";
 

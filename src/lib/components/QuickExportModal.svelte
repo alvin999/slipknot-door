@@ -3,8 +3,8 @@
     ExportService,
     getExportExtension,
     type ExportFormat,
-  } from "$lib/services/exportService";
-  import { t } from "$lib/i18n";
+  } from "#lib/services/exportService";
+  import { t } from "#lib/i18n";
 
   export interface QuickExportOptions {
     mode: "modeA" | "modeB";

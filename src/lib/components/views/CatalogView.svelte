@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import QuickLookModal from "$lib/components/QuickLookModal.svelte";
-  import { photoLibrary } from "$lib/stores/photoLibrary.svelte";
-  import { t } from "$lib/i18n";
+  import QuickLookModal from "#lib/components/QuickLookModal.svelte";
+  import { photoLibrary } from "#lib/stores/photoLibrary.svelte";
+  import { t } from "#lib/i18n";
   export interface CatalogPhotoItem {
     id: string;
     frameNo: string;
@@ -45,9 +45,9 @@
     onRefreshMounts: () => void;
     onToggleFlag?: (p: CatalogPhotoItem) => void;
     onFilesDropped?: (dataTransfer: DataTransfer) => void;
-    cameraMounts?: import("$lib/services/ingestionService").CameraMountInfo[];
+    cameraMounts?: import("#lib/services/ingestionService").CameraMountInfo[];
     onLoadCameraMount?: (
-      mount: import("$lib/services/ingestionService").CameraMountInfo,
+      mount: import("#lib/services/ingestionService").CameraMountInfo,
     ) => void;
     onRetryThumbnail?: (photoId: string) => void;
     onPrioritizePhotos?: (photoIds: string[]) => void;

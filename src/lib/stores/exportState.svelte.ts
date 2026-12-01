@@ -11,15 +11,15 @@ import {
   type ExportColorSpace,
   type ExportFormat,
   type WebExportDestination,
-} from "$lib/services/exportService";
-import type { DirectoryPlanResult } from "$lib/services/ai/types";
-import { darkroomState } from "$lib/stores/darkroomState.svelte";
-import { lutCatalog } from "$lib/stores/lutCatalog.svelte";
+} from "#lib/services/exportService";
+import type { DirectoryPlanResult } from "#lib/services/ai/types";
+import { darkroomState } from "#lib/stores/darkroomState.svelte";
+import { lutCatalog } from "#lib/stores/lutCatalog.svelte";
 import {
   photoLibrary,
   type PhotoPlateItem,
-} from "$lib/stores/photoLibrary.svelte";
-import { cloneHslAdjustments } from "$lib/types/photo";
+} from "#lib/stores/photoLibrary.svelte";
+import { cloneHslAdjustments } from "#lib/types/photo";
 
 export interface BatchExportOptions {
   targetDir: string;

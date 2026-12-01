@@ -187,8 +187,8 @@ export const BUILTIN_PROFILES: LutProfile[] = [
   }
 ];
 
-import type { StylePresetKey } from "$lib/services/ai/types";
-import type { CustomLutRecord } from "$lib/services/customLutService";
+import type { StylePresetKey } from "#lib/services/ai/types";
+import type { CustomLutRecord } from "#lib/services/customLutService";
 
 export interface StyleGradingPresetItem {
   key: StylePresetKey;

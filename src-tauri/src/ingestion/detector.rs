@@ -34,6 +34,7 @@ pub struct StorageDetector;
 
 impl StorageDetector {
     /// Unescape octal escape sequences in /proc/mounts paths (e.g. \040 -> space, \011 -> tab, \134 -> \)
+    #[cfg(any(target_os = "linux", test))]
     fn unescape_proc_mounts_path(raw: &str) -> String {
         let bytes = raw.as_bytes();
         let mut out = Vec::with_capacity(bytes.len());

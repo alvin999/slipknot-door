@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t, type TranslationKey } from "$lib/i18n";
+  import { t, type TranslationKey } from "#lib/i18n";
 
   type ModuleTab = "catalog" | "retouch" | "profiles" | "export" | "devices";
 

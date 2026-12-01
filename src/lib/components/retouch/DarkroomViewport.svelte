@@ -1,22 +1,22 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { t } from "$lib/i18n";
+  import { t } from "#lib/i18n";
   import {
     darkroomState,
     type DiffMode,
-  } from "$lib/stores/darkroomState.svelte";
+  } from "#lib/stores/darkroomState.svelte";
   import {
     photoLibrary,
     type PhotoPlateItem,
-  } from "$lib/stores/photoLibrary.svelte";
-  import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
-  import { WebglLutRenderer } from "$lib/services/webglLutRenderer";
+  } from "#lib/stores/photoLibrary.svelte";
+  import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
+  import { WebglLutRenderer } from "#lib/services/webglLutRenderer";
   import {
     HSL_BAND_KEYS,
     createDefaultHslAdjustments,
     type HslAdjustments,
-  } from "$lib/types/photo";
-  import { getTargetAspectRatio } from "$lib/utils/cropGeometry";
+  } from "#lib/types/photo";
+  import { getTargetAspectRatio } from "#lib/utils/cropGeometry";
 
   interface Props {
     activePhoto?: PhotoPlateItem | null;

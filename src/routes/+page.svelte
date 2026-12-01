@@ -1,38 +1,38 @@
 <script lang="ts">
-  import { type CameraMountInfo } from "$lib/services/ingestionService";
+  import { type CameraMountInfo } from "#lib/services/ingestionService";
   import { onMount } from "svelte";
-  import KeyVaultModal from "$lib/components/KeyVaultModal.svelte";
-  import HelpGuideModal from "$lib/components/HelpGuideModal.svelte";
-  import QuickExportModal from "$lib/components/QuickExportModal.svelte";
-  import KeyPromptModal from "$lib/components/KeyPromptModal.svelte";
-  import TopNav from "$lib/components/navigation/TopNav.svelte";
-  import MobileDrawerHandle from "$lib/components/navigation/MobileDrawerHandle.svelte";
-  import MobileRetouchBar from "$lib/components/navigation/MobileRetouchBar.svelte";
-  import MobileBottomNav from "$lib/components/navigation/MobileBottomNav.svelte";
-  import PickedPreviewsRack from "$lib/components/catalog/PickedPreviewsRack.svelte";
-  import AiProgressHud from "$lib/components/AiProgressHud.svelte";
-  import CatalogView from "$lib/components/views/CatalogView.svelte";
-  import RetouchView from "$lib/components/views/RetouchView.svelte";
-  import AiAssistPanel from "$lib/components/retouch/AiAssistPanel.svelte";
-  import TuningPanel from "$lib/components/retouch/TuningPanel.svelte";
-  import ProfilesView from "$lib/components/views/ProfilesView.svelte";
-  import ExportView from "$lib/components/views/ExportView.svelte";
-  import DevicesView from "$lib/components/views/DevicesView.svelte";
-  import { photoLibrary } from "$lib/stores/photoLibrary.svelte";
-  import { darkroomState } from "$lib/stores/darkroomState.svelte";
-  import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
-  import { lutCatalog } from "$lib/stores/lutCatalog.svelte";
-  import { exportState } from "$lib/stores/exportState.svelte";
-  import { thumbnailRenderService } from "$lib/services/thumbnailRenderService.svelte";
-  import { type CustomLutRecord } from "$lib/services/customLutService";
-  import { SessionService } from "$lib/services/sessionService";
-  import FilmFilterDefs from "$lib/components/FilmFilterDefs.svelte";
-  import { mobileDrawerState } from "$lib/stores/mobileDrawer.svelte";
-  import { drawerScrollPullDown } from "$lib/actions/drawerScrollPullDown";
-  import { workspaceUi } from "$lib/stores/workspaceUi.svelte";
-  import { createWorkspaceShortcuts } from "$lib/controllers/workspaceShortcuts";
-  import { initWorkspace } from "$lib/controllers/workspaceBootstrap";
-  import { darkroomSync } from "$lib/stores/darkroomSync.svelte";
+  import KeyVaultModal from "#lib/components/KeyVaultModal.svelte";
+  import HelpGuideModal from "#lib/components/HelpGuideModal.svelte";
+  import QuickExportModal from "#lib/components/QuickExportModal.svelte";
+  import KeyPromptModal from "#lib/components/KeyPromptModal.svelte";
+  import TopNav from "#lib/components/navigation/TopNav.svelte";
+  import MobileDrawerHandle from "#lib/components/navigation/MobileDrawerHandle.svelte";
+  import MobileRetouchBar from "#lib/components/navigation/MobileRetouchBar.svelte";
+  import MobileBottomNav from "#lib/components/navigation/MobileBottomNav.svelte";
+  import PickedPreviewsRack from "#lib/components/catalog/PickedPreviewsRack.svelte";
+  import AiProgressHud from "#lib/components/AiProgressHud.svelte";
+  import CatalogView from "#lib/components/views/CatalogView.svelte";
+  import RetouchView from "#lib/components/views/RetouchView.svelte";
+  import AiAssistPanel from "#lib/components/retouch/AiAssistPanel.svelte";
+  import TuningPanel from "#lib/components/retouch/TuningPanel.svelte";
+  import ProfilesView from "#lib/components/views/ProfilesView.svelte";
+  import ExportView from "#lib/components/views/ExportView.svelte";
+  import DevicesView from "#lib/components/views/DevicesView.svelte";
+  import { photoLibrary } from "#lib/stores/photoLibrary.svelte";
+  import { darkroomState } from "#lib/stores/darkroomState.svelte";
+  import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
+  import { lutCatalog } from "#lib/stores/lutCatalog.svelte";
+  import { exportState } from "#lib/stores/exportState.svelte";
+  import { thumbnailRenderService } from "#lib/services/thumbnailRenderService.svelte";
+  import { type CustomLutRecord } from "#lib/services/customLutService";
+  import { SessionService } from "#lib/services/sessionService";
+  import FilmFilterDefs from "#lib/components/FilmFilterDefs.svelte";
+  import { mobileDrawerState } from "#lib/stores/mobileDrawer.svelte";
+  import { drawerScrollPullDown } from "#lib/actions/drawerScrollPullDown";
+  import { workspaceUi } from "#lib/stores/workspaceUi.svelte";
+  import { createWorkspaceShortcuts } from "#lib/controllers/workspaceShortcuts";
+  import { initWorkspace } from "#lib/controllers/workspaceBootstrap";
+  import { darkroomSync } from "#lib/stores/darkroomSync.svelte";
 
   const drawerPullDownOptions = {
     isEnabled: () =>
@@ -51,7 +51,7 @@
     triggerExport: () => exportState.triggerExport(),
   });
 
-  type PhotoPlate = import("$lib/stores/photoLibrary.svelte").PhotoPlateItem;
+  type PhotoPlate = import("#lib/stores/photoLibrary.svelte").PhotoPlateItem;
 
   onMount(() => initWorkspace());
 
