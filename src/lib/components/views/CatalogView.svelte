@@ -1320,7 +1320,10 @@
           <div
             class="hero-dropzone-pod hairline-all font-mono"
             class:loading={isLoadingPhotos}
-            onclick={() => (useGalleryAsPrimaryHero && onPickGallery ? onPickGallery() : onPickDirectory())}
+            onclick={() =>
+              useGalleryAsPrimaryHero && onPickGallery
+                ? onPickGallery()
+                : onPickDirectory()}
             role="button"
             tabindex="0"
             onkeydown={(e) => {
@@ -1373,12 +1376,18 @@
                 <span class="status-pulse-dot"></span>
                 <span
                   class="material-symbols-outlined"
-                  style="font-size: 18px; color: #5eead4;">photo_camera</span
+                  style="font-size: 18px; color: #5eead4;"
+                  >{cameraMounts[0].is_camera ? "photo_camera" : "usb"}</span
                 >
                 <span class="camera-pod-name"
-                  >{t("catalog.cameraDetected", {
-                    volume: cameraMounts[0].volume_name,
-                  })}</span
+                  >{t(
+                    cameraMounts[0].is_camera
+                      ? "catalog.cameraDetected"
+                      : "catalog.storageDetected",
+                    {
+                      volume: cameraMounts[0].volume_name,
+                    },
+                  )}</span
                 >
                 <span class="camera-pod-count"
                   >{t("catalog.cameraCount", {
@@ -1387,7 +1396,11 @@
                 >
               </div>
               <span class="camera-pod-action"
-                >{t("catalog.cameraOneClick")}</span
+                >{t(
+                  cameraMounts[0].is_camera
+                    ? "catalog.cameraOneClick"
+                    : "catalog.storageOneClick",
+                )}</span
               >
             </div>
           {/if}
@@ -1413,15 +1426,6 @@
                   : t("catalog.rescanCamera")}
               </span>
             </button>
-          </div>
-
-          <!-- 系統工藝指標遙測條 (Curatorial Specifications) -->
-          <div class="hero-specs-telemetry font-mono">
-            <span>{t("catalog.specDecode")}</span>
-            <span class="spec-sep">/</span>
-            <span>{t("catalog.specWebgl")}</span>
-            <span class="spec-sep">/</span>
-            <span>{t("catalog.specLocal")}</span>
           </div>
         </div>
       </div>

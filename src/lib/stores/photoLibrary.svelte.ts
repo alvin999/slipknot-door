@@ -98,6 +98,7 @@ export class PhotoLibraryStore {
   // 硬體相機掛載狀態
   cameraMounts = $state<CameraMountInfo[]>([]);
   isScanningMounts = $state<boolean>(false);
+  private isBackgroundMountPoll = false;
   autoPolling = $state<boolean>(
     typeof localStorage !== "undefined"
       ? localStorage.getItem("slipknot_auto_polling") !== "false"
@@ -192,6 +193,28 @@ export class PhotoLibraryStore {
     toastStore.show("已移除自訂相機路徑", "info", 2400);
   }
 
+  private static areMountsEqual(
+    prev: CameraMountInfo[],
+    next: CameraMountInfo[],
+  ): boolean {
+    if (prev.length !== next.length) return false;
+    for (let i = 0; i < prev.length; i += 1) {
+      const a = prev[i];
+      const b = next[i];
+      if (
+        a.mount_path !== b.mount_path ||
+        a.volume_name !== b.volume_name ||
+        a.file_count !== b.file_count ||
+        a.is_camera !== b.is_camera ||
+        a.dcim_path !== b.dcim_path ||
+        a.camera_model !== b.camera_model
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /**
    * 刷新相機掛載裝置（支援背景熱插拔比對與手動重新偵測診斷回饋）
    */
@@ -199,24 +222,51 @@ export class PhotoLibraryStore {
     manual?: boolean;
     silent?: boolean;
   }): Promise<MountDetectionReport | null> {
-    if (this.isScanningMounts) return this.lastDetectionReport;
+    if (this.isScanningMounts || this.isBackgroundMountPoll) {
+      return this.lastDetectionReport;
+    }
     const isManual = Boolean(options?.manual);
     const isSilent = Boolean(options?.silent) && !isManual;
 
-    this.isScanningMounts = true;
+    // 僅在使用者手動觸發重新偵測時顯示 UI 掃描動畫，背景輪詢完全靜默執行以避免畫面閃爍
+    if (isManual) {
+      this.isScanningMounts = true;
+    } else {
+      this.isBackgroundMountPoll = true;
+    }
     try {
       const report = await IngestionService.detectMountsWithReport(false);
       this.lastDetectionReport = report;
-      this.ignoredMountPaths = IngestionService.getIgnoredMountPaths();
-      this.customCameraPaths = IngestionService.getCustomCameraPaths();
+
+      const nextIgnored = IngestionService.getIgnoredMountPaths();
+      if (
+        nextIgnored.length !== this.ignoredMountPaths.length ||
+        nextIgnored.some((p, idx) => p !== this.ignoredMountPaths[idx])
+      ) {
+        this.ignoredMountPaths = nextIgnored;
+      }
+
+      const nextCustom = IngestionService.getCustomCameraPaths();
+      if (
+        nextCustom.length !== this.customCameraPaths.length ||
+        nextCustom.some(
+          (c, idx) =>
+            c.path !== this.customCameraPaths[idx]?.path ||
+            c.name !== this.customCameraPaths[idx]?.name,
+        )
+      ) {
+        this.customCameraPaths = nextCustom;
+      }
 
       const nextMounts = report.mounts;
       const newCameras = nextMounts.filter(
         (m) => !this.knownMountPaths.has(m.mount_path),
       );
 
-      this.cameraMounts = nextMounts;
-      this.knownMountPaths = new Set(nextMounts.map((m) => m.mount_path));
+      if (!PhotoLibraryStore.areMountsEqual(this.cameraMounts, nextMounts)) {
+        this.cameraMounts = nextMounts;
+        this.knownMountPaths = new Set(nextMounts.map((m) => m.mount_path));
+      }
 
       if (this.hasInitialMountScan && newCameras.length > 0 && !isManual) {
         const firstNew = newCameras[0];
@@ -262,7 +312,11 @@ export class PhotoLibraryStore {
 
       return report;
     } finally {
-      this.isScanningMounts = false;
+      if (isManual) {
+        this.isScanningMounts = false;
+      } else {
+        this.isBackgroundMountPoll = false;
+      }
     }
   }
 

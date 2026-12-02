@@ -141,10 +141,15 @@
         if (e.key === "Enter") handleTelemetryClick(e as any);
       }}
       title={cameraMounts.length > 0
-        ? t("nav.cameraDetectedTitle", {
-            volume: cameraMounts[0].volume_name,
-            count: cameraMounts[0].file_count,
-          })
+        ? t(
+            cameraMounts[0].is_camera
+              ? "nav.cameraDetectedTitle"
+              : "nav.storageDetectedTitle",
+            {
+              volume: cameraMounts[0].volume_name,
+              count: cameraMounts[0].file_count,
+            },
+          )
         : totalPhotos > 0
           ? t("nav.dirMenuTitle")
           : t("nav.selectDirTitle")}
@@ -157,12 +162,16 @@
       ></span>
       <span class="device-name font-mono">
         {#if totalPhotos > 0 && cameraMounts.length > 0}
-          📁 {currentDirectoryName || t("nav.currentDirFallback")} // 📷 {cameraMounts[0]
-            .volume_name}
+          📁 {currentDirectoryName || t("nav.currentDirFallback")} // {cameraMounts[0]
+            .is_camera
+            ? "📷"
+            : "💾"}
+          {cameraMounts[0].volume_name}
         {:else if totalPhotos > 0}
           📁 {currentDirectoryName || t("nav.photoDirFallback")}
         {:else if cameraMounts.length > 0}
-          📷 {cameraMounts[0].volume_name} // {t("nav.cameraOneClick")}
+          {cameraMounts[0].is_camera ? "📷" : "💾"}
+          {cameraMounts[0].volume_name} // {t("nav.cameraOneClick")}
         {:else}
           <span class="btn-text-full">📁 {t("nav.openDirOrCamera")}</span>
           <span class="btn-text-short">📁 {t("nav.openDirShort")}</span>
@@ -237,7 +246,9 @@
                 onAppendGallery();
               }}
             >
-              <span class="material-symbols-outlined icon">add_photo_alternate</span>
+              <span class="material-symbols-outlined icon"
+                >add_photo_alternate</span
+              >
               <div class="item-text">
                 <span class="item-title">{t("nav.appendGallery")}</span>
                 <span class="item-desc">{t("nav.appendGalleryDesc")}</span>

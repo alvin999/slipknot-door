@@ -114,20 +114,23 @@ impl StorageDetector {
             let file_count = if dcim_path.is_some() {
                 Self::count_raw_files(scan_root)
             } else {
-                // For external disks without DCIM, count top-level or 1-level images without deep scanning entire OS drives
-                Self::count_shallow_raw_files(&mount_path, 2)
+                // For external disks without DCIM, only count genuine camera RAW files (exclude loose JPG/PNG/WebP)
+                Self::count_shallow_raw_files(&mount_path, 2, false)
             };
 
             let mut resolved_camera_model: Option<String> = None;
 
             // Dynamically resolve real camera model from image binary EXIF header
             let volume_name = if file_count > 0 {
-                if let Some(first_photo) = Self::find_first_image(scan_root) {
+                if let Some(first_photo) = Self::find_first_image(scan_root, dcim_path.is_some()) {
                     if let Ok(preview) =
                         RawExtractor::extract_preview(&first_photo.to_string_lossy())
                     {
                         let model = preview.exif.camera_model.trim().to_string();
-                        if !model.is_empty() {
+                        let is_fallback_label = model.is_empty()
+                            || model.ends_with("相機檔案")
+                            || model.ends_with("影像");
+                        if !is_fallback_label {
                             resolved_camera_model = Some(model.clone());
                             format!("{} ({})", model, raw_dirname)
                         } else {
@@ -177,10 +180,15 @@ impl StorageDetector {
         }
     }
 
-    fn count_shallow_raw_files(dir: &Path, max_depth: usize) -> usize {
+    fn count_shallow_raw_files(dir: &Path, max_depth: usize, include_standard_images: bool) -> usize {
         if max_depth == 0 {
             return 0;
         }
+        let allowed_exts = if include_standard_images {
+            RAW_EXTENSIONS
+        } else {
+            RAW_ONLY_EXTENSIONS
+        };
         let mut count = 0;
         if let Ok(entries) = fs::read_dir(dir) {
             let mut stems = HashSet::new();
@@ -195,9 +203,9 @@ impl StorageDetector {
                             continue;
                         }
                     }
-                    count += Self::count_shallow_raw_files(&path, max_depth - 1);
+                    count += Self::count_shallow_raw_files(&path, max_depth - 1, include_standard_images);
                 } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-                    if RAW_EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
+                    if allowed_exts.contains(&ext.to_lowercase().as_str()) {
                         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
                             stems.insert(stem.to_uppercase());
                         } else {
@@ -325,26 +333,49 @@ impl StorageDetector {
         {
             for drive_letter in b'D'..=b'Z' {
                 let drive_str = format!("{}:\\", drive_letter as char);
-                let path = PathBuf::from(&drive_str);
-                push_unique(path, "usb-storage");
+                if Self::is_removable_drive(&drive_str) {
+                    let path = PathBuf::from(&drive_str);
+                    push_unique(path, "usb-storage");
+                }
             }
-            notes.push("Windows 偵測來源：磁碟機代號 D–Z".to_string());
+            notes.push("Windows 偵測來源：可移除式磁碟機代號 D–Z (GetDriveTypeW)".to_string());
         }
 
         (mount_points, notes)
     }
 
+    #[cfg(target_os = "windows")]
+    fn is_removable_drive(drive_root: &str) -> bool {
+        use std::os::windows::ffi::OsStrExt;
+        const DRIVE_REMOVABLE: u32 = 2;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetDriveTypeW(lp_root_path_name: *const u16) -> u32;
+        }
+        let wide: Vec<u16> = std::ffi::OsStr::new(drive_root)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        // Safety: wide is a null-terminated UTF-16 buffer valid for the duration of the FFI call.
+        unsafe { GetDriveTypeW(wide.as_ptr()) == DRIVE_REMOVABLE }
+    }
+
     /// Find the first image in directory recursively for binary EXIF extraction
-    fn find_first_image(dir: &Path) -> Option<PathBuf> {
+    fn find_first_image(dir: &Path, include_standard_images: bool) -> Option<PathBuf> {
+        let allowed_exts = if include_standard_images {
+            RAW_EXTENSIONS
+        } else {
+            RAW_ONLY_EXTENSIONS
+        };
         if let Ok(entries) = fs::read_dir(dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
-                    if let Some(found) = Self::find_first_image(&path) {
+                    if let Some(found) = Self::find_first_image(&path, include_standard_images) {
                         return Some(found);
                     }
                 } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-                    if RAW_EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
+                    if allowed_exts.contains(&ext.to_lowercase().as_str()) {
                         return Some(path);
                     }
                 }
