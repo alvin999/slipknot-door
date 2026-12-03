@@ -12,15 +12,15 @@ import {
   type CropGeometry,
   type TuningParameters,
   type HslAdjustments,
-} from "#lib/types/photo";
+} from "$lib/types/photo";
 import type { PhotoPlateItem } from "./photoLibrary.svelte";
 import { lutCatalog } from "./lutCatalog.svelte";
 import { styleKeywordCatalog } from "./styleKeywordCatalog.svelte";
-import type { StyleKeywordId, StylePresetKey } from "#lib/services/ai/types";
+import type { StyleKeywordId, StylePresetKey } from "$lib/services/ai/types";
 import {
   computeInscribedCropForRotation,
   getTargetAspectRatio,
-} from "#lib/utils/cropGeometry";
+} from "$lib/utils/cropGeometry";
 
 export interface TuningParamDiff {
   key: string;

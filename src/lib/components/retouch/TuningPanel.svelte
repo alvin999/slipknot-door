@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { darkroomState, type CropRatioPreset, type BwFilterPresetKey } from "#lib/stores/darkroomState.svelte";
-  import { photoLibrary, type PhotoPlateItem } from "#lib/stores/photoLibrary.svelte";
-  import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
-  import { HSL_BAND_KEYS, createDefaultHslAdjustments, type HslBandKey } from "#lib/types/photo";
+  import { darkroomState, type CropRatioPreset, type BwFilterPresetKey } from "$lib/stores/darkroomState.svelte";
+  import { photoLibrary, type PhotoPlateItem } from "$lib/stores/photoLibrary.svelte";
+  import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
+  import { HSL_BAND_KEYS, createDefaultHslAdjustments, type HslBandKey } from "$lib/types/photo";
   import DarkroomSlider from "./DarkroomSlider.svelte";
   import DarkroomHistogram from "./DarkroomHistogram.svelte";
-  import { toastStore } from "#lib/stores/toastStore.svelte";
-  import { t, type TranslationKey } from "#lib/i18n";
+  import { toastStore } from "$lib/stores/toastStore.svelte";
+  import { t, type TranslationKey } from "$lib/i18n";
   import {
     TUNING_PANEL_UI_STORAGE_KEY,
     DEFAULT_TUNING_PANEL_UI_STATE,
     readLocalJson,
     writeLocalJson,
-  } from "#lib/utils/panelStorage";
+  } from "$lib/utils/panelStorage";
 
   const HSL_BAND_META: {
     key: HslBandKey;

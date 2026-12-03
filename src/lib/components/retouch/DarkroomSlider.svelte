@@ -8,7 +8,7 @@
    * 4. 雙向滑桿中點填色條 (Bipolar Track Fill) 與零點微磁吸附。
    * 5. 參數變更指示燈 (Modified Dot Indicator)，點擊亦可單項還原。
    */
-  import { t } from "#lib/i18n";
+  import { t } from "$lib/i18n";
 
   interface Props {
     label: string;

@@ -5,34 +5,34 @@
  * 遵循 Svelte 5 Runes ($state, $derived) 響應式規範。
  */
 
-import { AiSceneService, type AiAnalysisPhase, type AiSceneDecision } from "#lib/services/aiSceneService";
-import { AiEngineFactory } from "#lib/services/ai/engineFactory";
-import { KeyVaultService } from "#lib/services/keyVaultService";
-import { thumbnailRenderService } from "#lib/services/thumbnailRenderService.svelte";
-import { darkroomState } from "#lib/stores/darkroomState.svelte";
-import { lutCatalog } from "#lib/stores/lutCatalog.svelte";
-import { styleKeywordCatalog } from "#lib/stores/styleKeywordCatalog.svelte";
+import { AiSceneService, type AiAnalysisPhase, type AiSceneDecision } from "$lib/services/aiSceneService";
+import { AiEngineFactory } from "$lib/services/ai/engineFactory";
+import { KeyVaultService } from "$lib/services/keyVaultService";
+import { thumbnailRenderService } from "$lib/services/thumbnailRenderService.svelte";
+import { darkroomState } from "$lib/stores/darkroomState.svelte";
+import { lutCatalog } from "$lib/stores/lutCatalog.svelte";
+import { styleKeywordCatalog } from "$lib/stores/styleKeywordCatalog.svelte";
 import {
   photoLibrary,
   type PhotoPlateItem,
-} from "#lib/stores/photoLibrary.svelte";
-import { toastStore } from "#lib/stores/toastStore.svelte";
+} from "$lib/stores/photoLibrary.svelte";
+import { toastStore } from "$lib/stores/toastStore.svelte";
 import {
   cloneHslAdjustments,
   type AiScopePreferences,
   type HslAdjustments,
-} from "#lib/types/photo";
+} from "$lib/types/photo";
 import {
   AI_PANEL_UI_STORAGE_KEY,
   DEFAULT_AI_PANEL_UI_STATE,
   readLocalJson,
   updateLocalJson,
-} from "#lib/utils/panelStorage";
+} from "$lib/utils/panelStorage";
 import {
   computeInscribedCropForRotation,
   isFullFrameCropBox,
   snapCropBoxToAspectRatio,
-} from "#lib/utils/cropGeometry";
+} from "$lib/utils/cropGeometry";
 
 export const AI_SCOPE_STORAGE_KEY = "slipknot_ai_scope_prefs";
 
@@ -1270,7 +1270,7 @@ export class AiPipelineStore {
     this.isAiAnalyzing = true;
     this.isIteratingRefine = true;
 
-    const currentDecision: import("#lib/services/aiSceneService").AiSceneDecision = {
+    const currentDecision: import("$lib/services/aiSceneService").AiSceneDecision = {
       scene_type: activePhoto.aiDecision?.scene_type || "custom_iteration",
       scene_title: activePhoto.aiDecision?.scene_title || activePhoto.sceneTag || "光影協同微調",
       style_insight: activePhoto.aiDecision?.style_insight || "",

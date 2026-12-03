@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { toastStore, type ToastType } from '#lib/stores/toastStore.svelte';
-  import { t } from '#lib/i18n';
+  import { toastStore, type ToastType } from '$lib/stores/toastStore.svelte';
+  import { t } from '$lib/i18n';
 
   function getBadgeLabel(type: ToastType): string {
     switch (type) {

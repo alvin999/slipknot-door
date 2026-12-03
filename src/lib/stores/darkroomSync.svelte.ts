@@ -1,18 +1,18 @@
 import { untrack } from "svelte";
-import { thumbnailRenderService } from "#lib/services/thumbnailRenderService.svelte";
-import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
-import { darkroomState } from "#lib/stores/darkroomState.svelte";
+import { thumbnailRenderService } from "$lib/services/thumbnailRenderService.svelte";
+import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
+import { darkroomState } from "$lib/stores/darkroomState.svelte";
 import {
   photoLibrary,
   type PhotoPlateItem,
-} from "#lib/stores/photoLibrary.svelte";
-import { toastStore } from "#lib/stores/toastStore.svelte";
-import { workspaceUi } from "#lib/stores/workspaceUi.svelte";
+} from "$lib/stores/photoLibrary.svelte";
+import { toastStore } from "$lib/stores/toastStore.svelte";
+import { workspaceUi } from "$lib/stores/workspaceUi.svelte";
 import {
   HSL_BAND_KEYS,
   cloneHslAdjustments,
   type TuningParameters,
-} from "#lib/types/photo";
+} from "$lib/types/photo";
 
 type NumericTuningKey = {
   [K in keyof TuningParameters]-?: NonNullable<TuningParameters[K]> extends number

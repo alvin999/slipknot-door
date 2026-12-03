@@ -7,9 +7,9 @@
 import {
   STYLE_KEYWORD_ENTRIES,
   type StyleKeywordEntry,
-} from "#lib/services/ai/styleDirectives";
-import type { StyleKeywordId } from "#lib/services/ai/types";
-import { readLocalJson, writeLocalJson } from "#lib/utils/panelStorage";
+} from "$lib/services/ai/styleDirectives";
+import type { StyleKeywordId } from "$lib/services/ai/types";
+import { readLocalJson, writeLocalJson } from "$lib/utils/panelStorage";
 
 export const STYLE_KEYWORDS_STORAGE_KEY = "slipknot_style_keywords_v1";
 

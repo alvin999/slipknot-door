@@ -1,11 +1,11 @@
-import { darkroomState } from "#lib/stores/darkroomState.svelte";
-import { exportState } from "#lib/stores/exportState.svelte";
+import { darkroomState } from "$lib/stores/darkroomState.svelte";
+import { exportState } from "$lib/stores/exportState.svelte";
 import {
   photoLibrary,
   type PhotoPlateItem,
-} from "#lib/stores/photoLibrary.svelte";
-import { toastStore } from "#lib/stores/toastStore.svelte";
-import { workspaceUi } from "#lib/stores/workspaceUi.svelte";
+} from "$lib/stores/photoLibrary.svelte";
+import { toastStore } from "$lib/stores/toastStore.svelte";
+import { workspaceUi } from "$lib/stores/workspaceUi.svelte";
 
 export interface WorkspaceShortcutCallbacks {
   applyProfile: (profileId: string) => void;

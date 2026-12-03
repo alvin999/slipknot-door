@@ -4,9 +4,9 @@
    * 封裝 WebGL 2.0 3D LUT 硬體畫布、A/B 簾幕分割線、構圖裁切 HUD、
    * 光學 EXIF 遙測印字條以及底部挑選膠卷縮圖軌 (Filmstrip)。
    */
-  import DarkroomViewport from "#lib/components/retouch/DarkroomViewport.svelte";
-  import type { PhotoPlateItem } from "#lib/stores/photoLibrary.svelte";
-  import type { HslAdjustments } from "#lib/types/photo";
+  import DarkroomViewport from "$lib/components/retouch/DarkroomViewport.svelte";
+  import type { PhotoPlateItem } from "$lib/stores/photoLibrary.svelte";
+  import type { HslAdjustments } from "$lib/types/photo";
 
   interface Props {
     activePhoto?: any;

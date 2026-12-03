@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { CatalogPhotoItem } from '#lib/components/views/CatalogView.svelte';
-  import { t } from '#lib/i18n';
+  import type { CatalogPhotoItem } from '$lib/components/views/CatalogView.svelte';
+  import { t } from '$lib/i18n';
 
   interface Props {
     isOpen?: boolean;

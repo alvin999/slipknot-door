@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
+  import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
 
   type ModuleTab = "catalog" | "retouch" | "profiles" | "export" | "devices";
 

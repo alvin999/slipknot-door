@@ -1,10 +1,10 @@
-import { KeyVaultService } from "#lib/services/keyVaultService";
-import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
-import { mobileDrawerState } from "#lib/stores/mobileDrawer.svelte";
+import { KeyVaultService } from "$lib/services/keyVaultService";
+import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
+import { mobileDrawerState } from "$lib/stores/mobileDrawer.svelte";
 import {
   photoLibrary,
   type PhotoPlateItem,
-} from "#lib/stores/photoLibrary.svelte";
+} from "$lib/stores/photoLibrary.svelte";
 
 export type ModuleTab =
   | "catalog"

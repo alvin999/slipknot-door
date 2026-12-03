@@ -7,13 +7,13 @@
 import {
   CustomLutService,
   type CustomLutRecord,
-} from "#lib/services/customLutService";
+} from "$lib/services/customLutService";
 import {
   BUILTIN_PROFILE_CATALOG,
   BUILTIN_STYLE_GRADING_PRESETS,
   type ProfileCatalogItem,
   type StyleGradingPresetItem,
-} from "#lib/types/profile";
+} from "$lib/types/profile";
 
 export class LutCatalogStore {
   // 內建 3D LUT 清單與風格預設

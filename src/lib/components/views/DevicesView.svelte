@@ -2,17 +2,17 @@
   import {
     IngestionService,
     type CameraMountInfo,
-  } from "#lib/services/ingestionService";
-  import { KeyVaultService } from "#lib/services/keyVaultService";
+  } from "$lib/services/ingestionService";
+  import { KeyVaultService } from "$lib/services/keyVaultService";
   import {
     ModelDiscoveryService,
     PROVIDER_DEFAULT_MODELS,
-  } from "#lib/services/modelDiscoveryService";
-  import type { AiProviderId } from "#lib/services/ai/types";
-  import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
-  import type { AiScopePreferences } from "#lib/types/photo";
-  import { photoLibrary } from "#lib/stores/photoLibrary.svelte";
-  import { t, type TranslationKey } from "#lib/i18n";
+  } from "$lib/services/modelDiscoveryService";
+  import type { AiProviderId } from "$lib/services/ai/types";
+  import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
+  import type { AiScopePreferences } from "$lib/types/photo";
+  import { photoLibrary } from "$lib/stores/photoLibrary.svelte";
+  import { t, type TranslationKey } from "$lib/i18n";
 
   interface Props {
     cameraMounts: CameraMountInfo[];

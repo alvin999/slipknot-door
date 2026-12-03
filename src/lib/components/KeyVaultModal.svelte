@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { KeyVaultService, type KeyEncryptionMode } from '#lib/services/keyVaultService';
+  import { KeyVaultService, type KeyEncryptionMode } from '$lib/services/keyVaultService';
   import {
     ModelDiscoveryService,
     PROVIDER_DEFAULT_MODELS,
     type DiscoveredModel,
-  } from '#lib/services/modelDiscoveryService';
-  import { AiEngineFactory } from '#lib/services/ai/engineFactory';
-  import type { AiProviderId } from '#lib/services/ai/types';
-  import { t, type TranslationKey } from '#lib/i18n';
-  import { aiPipeline } from '#lib/stores/aiPipeline.svelte';
-  import { toastStore } from '#lib/stores/toastStore.svelte';
+  } from '$lib/services/modelDiscoveryService';
+  import { AiEngineFactory } from '$lib/services/ai/engineFactory';
+  import type { AiProviderId } from '$lib/services/ai/types';
+  import { t, type TranslationKey } from '$lib/i18n';
+  import { aiPipeline } from '$lib/stores/aiPipeline.svelte';
+  import { toastStore } from '$lib/stores/toastStore.svelte';
 
   interface Props {
     isOpen?: boolean;

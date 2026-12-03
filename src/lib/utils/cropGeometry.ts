@@ -3,8 +3,8 @@
  * 統一提供給 AI 管線、暗房畫布互動、離屏縮圖與高畫質匯出使用。
  */
 
-import type { CropGeometry } from '#lib/types/photo';
-import type { CropRatioPreset } from '#lib/stores/darkroomState.svelte';
+import type { CropGeometry } from '$lib/types/photo';
+import type { CropRatioPreset } from '$lib/stores/darkroomState.svelte';
 
 export interface NormalizedCropBox {
   x: number;
