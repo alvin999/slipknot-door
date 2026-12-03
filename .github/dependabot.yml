@@ -10,6 +10,10 @@ updates:
       npm-updates:
         patterns:
           - "*"
+    ignore:
+      # SvelteKit 3.4.x & svelte-check 4.7.x require TS ^6.0.0 JS Compiler API
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "security"

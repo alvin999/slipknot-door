@@ -410,9 +410,26 @@ function cameraDevMiddlewarePlugin() {
   };
 }
 
+/**
+ * Workaround for Windows path separator mismatch between Vite 8 (Rolldown) and vite-plugin-svelte:
+ * Rolldown stores module IDs with backslashes, while load-compiled-css resolves with forward slashes.
+ */
+function win32SvelteVirtualCssFixPlugin() {
+  return {
+    name: "win32-svelte-virtual-css-fix",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (process.platform === "win32" && !importer && source.endsWith(".svelte") && source.includes("/")) {
+        return path.win32.normalize(source);
+      }
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [
+    win32SvelteVirtualCssFixPlugin(),
     sveltekit({
       preprocess: vitePreprocess(),
       adapter: adapter({

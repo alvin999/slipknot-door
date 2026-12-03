@@ -1,0 +1,75 @@
+name: Check TypeScript 7 Support
+
+on:
+  schedule:
+    # 每週一 UTC 03:00 檢查上游 SvelteKit 與 svelte-check 是否已支援 TypeScript 7
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-ts7-readiness:
+    name: Check SvelteKit & svelte-check TS7 Readiness
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Check upstream peerDependencies and notify via Issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          node << 'EOF'
+            const { execSync } = require("node:child_process");
+
+            const getPkgInfo = (pkg) => {
+              const out = execSync(`npm view ${pkg}@latest version peerDependencies --json`, { encoding: "utf8" });
+              return JSON.parse(out);
+            };
+
+            const kit = getPkgInfo("@sveltejs/kit");
+            const check = getPkgInfo("svelte-check");
+
+            const kitTs = kit?.peerDependencies?.typescript || "";
+            const checkTs = check?.peerDependencies?.typescript || "";
+            const supportsTs7 = (range) => /(?:^|[\s|>=^~])7(?:\.|$|\s|\|)/.test(range);
+
+            console.log(`@sveltejs/kit@${kit.version} -> typescript peer: "${kitTs}"`);
+            console.log(`svelte-check@${check.version} -> typescript peer: "${checkTs}"`);
+
+            if (!supportsTs7(kitTs) || !supportsTs7(checkTs)) {
+              console.log("Upstream does not support TypeScript 7 yet. Nothing to do.");
+              process.exit(0);
+            }
+
+            const title = "chore(deps): SvelteKit & svelte-check now support TypeScript 7";
+            const existing = execSync(
+              `gh issue list --repo "${process.env.GH_REPO}" --state open --search "${title} in:title" --json number`,
+              { encoding: "utf8" }
+            );
+            if (JSON.parse(existing).length > 0) {
+              console.log("Tracking issue already exists. Skipping creation.");
+              process.exit(0);
+            }
+
+            const body = [
+              "Upstream Svelte tooling now supports TypeScript 7:",
+              "",
+              `- \`@sveltejs/kit@${kit.version}\`: \`typescript: "${kitTs}"\``,
+              `- \`svelte-check@${check.version}\`: \`typescript: "${checkTs}"\``,
+              "",
+              "### Next Steps",
+              "1. Remove the `typescript` `ignore` rule from `.github/dependabot.yml`.",
+              "2. Update `typescript` in `package.json` and verify `npm run check` & `npm run build`."
+            ].join("\n");
+
+            execSync(`gh issue create --repo "${process.env.GH_REPO}" --title ${JSON.stringify(title)} --body ${JSON.stringify(body)}`, {
+              stdio: "inherit"
+            });
+          EOF
