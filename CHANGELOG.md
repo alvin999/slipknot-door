@@ -4,6 +4,14 @@
 
 ---
 
+## [0.1.1] - 2026-12-04
+
+### ✨ 新增功能 (Added)
+
+* **Tauri 桌面版自動更新檢查**：整合 `tauri-plugin-updater` 與 `tauri-plugin-process`，支援啟動背景靜默檢查、Toast 通知與更新進度視窗、手動檢查按鈕及 Ed25519 數位簽章驗證。
+
+---
+
 ## [0.1.0] - 2026-11-18
 
 ### 🚀 首個正式公開預覽版（Initial Public Release）
