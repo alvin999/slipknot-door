@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
-  import { darkroomState } from "$lib/stores/darkroomState.svelte";
-  import { photoLibrary } from "$lib/stores/photoLibrary.svelte";
-  import { styleKeywordCatalog } from "$lib/stores/styleKeywordCatalog.svelte";
-  import { toastStore } from "$lib/stores/toastStore.svelte";
-  import { PROVIDER_DEFAULT_MODELS } from "$lib/services/modelDiscoveryService";
-  import type { AiProviderId } from "$lib/services/ai/types";
-  import { t } from "$lib/i18n";
+  import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
+  import { darkroomState } from "#lib/stores/darkroomState.svelte";
+  import { photoLibrary } from "#lib/stores/photoLibrary.svelte";
+  import { styleKeywordCatalog } from "#lib/stores/styleKeywordCatalog.svelte";
+  import { toastStore } from "#lib/stores/toastStore.svelte";
+  import { PROVIDER_DEFAULT_MODELS } from "#lib/services/modelDiscoveryService";
+  import type { AiProviderId } from "#lib/services/ai/types";
+  import { t } from "#lib/i18n";
 
   const LUT_I18N_MAP: Record<string, string> = {
     Profile_00_StandardNatural: "lut.NATURAL_00",
@@ -50,14 +50,14 @@
     }
     return kw.shortTag;
   }
-  import type { StyleKeywordEntry } from "$lib/services/ai/styleDirectives";
+  import type { StyleKeywordEntry } from "#lib/services/ai/styleDirectives";
   import KeywordManagerModal from "./KeywordManagerModal.svelte";
   import {
     AI_PANEL_UI_STORAGE_KEY,
     DEFAULT_AI_PANEL_UI_STATE,
     readLocalJson,
     updateLocalJson,
-  } from "$lib/utils/panelStorage";
+  } from "#lib/utils/panelStorage";
 
   interface Props {
     styleGradingPresets: any[];

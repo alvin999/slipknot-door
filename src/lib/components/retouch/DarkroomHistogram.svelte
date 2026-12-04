@@ -7,9 +7,9 @@
    * 3. 具備 1/4 (陰影)、1/2 (中間調中性灰)、3/4 (高光) 遙測分界線與高光/死黑修剪提示。
    */
   import { onMount } from "svelte";
-  import { darkroomState } from "$lib/stores/darkroomState.svelte";
-  import type { PhotoPlateItem } from "$lib/stores/photoLibrary.svelte";
-  import { t } from "$lib/i18n";
+  import { darkroomState } from "#lib/stores/darkroomState.svelte";
+  import type { PhotoPlateItem } from "#lib/stores/photoLibrary.svelte";
+  import { t } from "#lib/i18n";
 
   interface Props {
     activePhoto?: PhotoPlateItem | null;

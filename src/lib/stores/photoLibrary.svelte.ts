@@ -10,13 +10,13 @@ import {
   type CustomCameraPathEntry,
   type MountDetectionReport,
   type RawPhotoItem,
-} from "$lib/services/ingestionService";
-import type { AiSceneDecision } from "$lib/services/aiSceneService";
-import { SessionService } from "$lib/services/sessionService";
-import { toastStore } from "$lib/stores/toastStore.svelte";
-import { darkroomState } from "$lib/stores/darkroomState.svelte";
-import { thumbnailRenderService } from "$lib/services/thumbnailRenderService.svelte";
-import type { CropGeometry, AiTuningSnapshot, AiIterationRecord } from "$lib/types/photo";
+} from "#lib/services/ingestionService";
+import type { AiSceneDecision } from "#lib/services/aiSceneService";
+import { SessionService } from "#lib/services/sessionService";
+import { toastStore } from "#lib/stores/toastStore.svelte";
+import { darkroomState } from "#lib/stores/darkroomState.svelte";
+import { thumbnailRenderService } from "#lib/services/thumbnailRenderService.svelte";
+import type { CropGeometry, AiTuningSnapshot, AiIterationRecord } from "#lib/types/photo";
 
 export interface PhotoPlateItem {
   id: string;
@@ -73,7 +73,7 @@ export interface PhotoPlateItem {
     vibrance?: number;
     vignette?: number;
     monochrome?: boolean;
-    hsl?: import("$lib/types/photo").HslAdjustments;
+    hsl?: import("#lib/types/photo").HslAdjustments;
   };
 }
 

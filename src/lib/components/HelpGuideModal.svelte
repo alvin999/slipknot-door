@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { i18nStore, t } from '$lib/i18n';
-  import { HELP_SHORTCUT_GROUPS } from '$lib/i18n/helpGuideData';
-  import { updaterService } from '$lib/services/updaterService.svelte';
+  import { i18nStore, t } from '#lib/i18n';
+  import { HELP_SHORTCUT_GROUPS } from '#lib/i18n/helpGuideData';
+  import { updaterService } from '#lib/services/updaterService.svelte';
 
   interface Props {
     isOpen?: boolean;

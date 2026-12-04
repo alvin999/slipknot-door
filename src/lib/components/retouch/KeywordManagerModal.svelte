@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { StyleKeywordEntry } from "$lib/services/ai/styleDirectives";
-  import type { StyleKeywordId } from "$lib/services/ai/types";
-  import { styleKeywordCatalog } from "$lib/stores/styleKeywordCatalog.svelte";
-  import { toastStore } from "$lib/stores/toastStore.svelte";
-  import { t } from "$lib/i18n";
+  import type { StyleKeywordEntry } from "#lib/services/ai/styleDirectives";
+  import type { StyleKeywordId } from "#lib/services/ai/types";
+  import { styleKeywordCatalog } from "#lib/stores/styleKeywordCatalog.svelte";
+  import { toastStore } from "#lib/stores/toastStore.svelte";
+  import { t } from "#lib/i18n";
 
   interface Props {
     isOpen?: boolean;

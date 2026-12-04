@@ -7,8 +7,8 @@
  * 3. Toast → Modal 漸進通知：背景發現新版本時先以持久 Toast 提示，點擊「查看更新」後再展開完整視窗。
  */
 
-import { t } from '$lib/i18n';
-import { toastStore } from '$lib/stores/toastStore.svelte';
+import { t } from '#lib/i18n';
+import { toastStore } from '#lib/stores/toastStore.svelte';
 
 export type UpdaterStatus =
   | 'idle'

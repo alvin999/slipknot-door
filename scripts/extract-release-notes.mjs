@@ -55,7 +55,7 @@ const installGuide = `## 📦 跨平台安裝說明 (Installation)
 * 開啟 \`.dmg\` 並將應用程式拖曳至 \`Applications\`（應用程式）資料夾。
 * **首次開啟提醒**：若系統提示「無法驗證開發者」或「檔案已損毀」，請開啟終端機執行以下指令解除隔離屬性後再開啟：
   \`\`\`bash
-  xattr -cr "/Applications/tauri-app.app"
+  xattr -cr "/Applications/slipknot-door.app"
   \`\`\`
 
 ### 🐧 Linux (AppImage / DEB)

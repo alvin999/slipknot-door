@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { pwaInstallService } from '$lib/services/pwaInstallService.svelte';
-  import { t } from '$lib/i18n';
+  import { pwaInstallService } from '#lib/services/pwaInstallService.svelte';
+  import { t } from '#lib/i18n';
 
   async function handleInstallClick() {
     await pwaInstallService.promptInstall();

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from '$lib/i18n';
-  import { updaterService } from '$lib/services/updaterService.svelte';
+  import { t } from '#lib/i18n';
+  import { updaterService } from '#lib/services/updaterService.svelte';
 
   function handleKeydown(e: KeyboardEvent) {
     if (!updaterService.isModalOpen) return;

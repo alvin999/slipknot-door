@@ -3,7 +3,7 @@
  * 提供 SSR 安全的 JSON 讀取與寫入，供左右兩側面板共用而不重複錯誤處理邏輯
  */
 
-import type { HslBandKey } from "$lib/types/photo";
+import type { HslBandKey } from "#lib/types/photo";
 
 export const AI_PANEL_UI_STORAGE_KEY = "slipknot_ai_panel_ui";
 export const TUNING_PANEL_UI_STORAGE_KEY = "slipknot_tuning_panel_ui";

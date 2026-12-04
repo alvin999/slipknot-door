@@ -1,9 +1,9 @@
-import { thumbnailRenderService } from "$lib/services/thumbnailRenderService.svelte";
-import { aiPipeline } from "$lib/stores/aiPipeline.svelte";
-import { exportState } from "$lib/stores/exportState.svelte";
-import { lutCatalog } from "$lib/stores/lutCatalog.svelte";
-import { photoLibrary } from "$lib/stores/photoLibrary.svelte";
-import { workspaceUi } from "$lib/stores/workspaceUi.svelte";
+import { thumbnailRenderService } from "#lib/services/thumbnailRenderService.svelte";
+import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
+import { exportState } from "#lib/stores/exportState.svelte";
+import { lutCatalog } from "#lib/stores/lutCatalog.svelte";
+import { photoLibrary } from "#lib/stores/photoLibrary.svelte";
+import { workspaceUi } from "#lib/stores/workspaceUi.svelte";
 
 /**
  * 初始化工作區跨 Store 回呼、自訂 LUT 載入與外接裝置熱插拔輪詢

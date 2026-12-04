@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { AiSceneService } from "$lib/services/aiSceneService";
+  import { AiSceneService } from "#lib/services/aiSceneService";
   import {
     ExportService,
     getExportExtension,
     type ExportFormat,
     type WebExportDestination,
-  } from "$lib/services/exportService";
-  import { KeyVaultService } from "$lib/services/keyVaultService";
-  import { exportState } from "$lib/stores/exportState.svelte";
-  import { t } from "$lib/i18n";
-  import type { DirectoryPlanResult } from "$lib/services/ai/types";
+  } from "#lib/services/exportService";
+  import { KeyVaultService } from "#lib/services/keyVaultService";
+  import { exportState } from "#lib/stores/exportState.svelte";
+  import { t } from "#lib/i18n";
+  import type { DirectoryPlanResult } from "#lib/services/ai/types";
 
   export interface PhotoPlateItem {
     id: string;

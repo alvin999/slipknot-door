@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { type CustomLutRecord, parseCubeMetadata } from '$lib/services/customLutService';
-  import { t } from '$lib/i18n';
+  import { type CustomLutRecord, parseCubeMetadata } from '#lib/services/customLutService';
+  import { t } from '#lib/i18n';
 
   const LUT_BADGE_TO_KEY: Record<string, string> = {
     NATURAL_00: 'NATURAL_00',

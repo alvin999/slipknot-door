@@ -1,12 +1,12 @@
 <script lang="ts">
   import '../styles/design-tokens.css';
-  import ToastContainer from '$lib/components/ToastContainer.svelte';
-  import PWAInstallPrompt from '$lib/components/PWAInstallPrompt.svelte';
-  import UpdateModal from '$lib/components/UpdateModal.svelte';
+  import ToastContainer from '#lib/components/ToastContainer.svelte';
+  import PWAInstallPrompt from '#lib/components/PWAInstallPrompt.svelte';
+  import UpdateModal from '#lib/components/UpdateModal.svelte';
   import { onMount } from 'svelte';
-  import { pwaInstallService } from '$lib/services/pwaInstallService.svelte';
-  import { updaterService } from '$lib/services/updaterService.svelte';
-  import { i18nStore, t } from '$lib/i18n';
+  import { pwaInstallService } from '#lib/services/pwaInstallService.svelte';
+  import { updaterService } from '#lib/services/updaterService.svelte';
+  import { i18nStore, t } from '#lib/i18n';
 
   let { children } = $props();
 
