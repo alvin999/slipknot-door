@@ -1,6 +1,7 @@
 <script lang="ts">
   import { i18nStore, t } from '$lib/i18n';
   import { HELP_SHORTCUT_GROUPS } from '$lib/i18n/helpGuideData';
+  import { updaterService } from '$lib/services/updaterService.svelte';
 
   interface Props {
     isOpen?: boolean;
@@ -402,9 +403,24 @@
             <span>{@html t('helpGuide.footerHintDesktop')}</span>
           {/if}
         </div>
-        <button type="button" class="archival-btn-primary" onclick={onClose}>
-          <span>{isMobile ? t('helpGuide.ackMobile') : t('helpGuide.ackDesktop')}</span>
-        </button>
+        <div class="footer-actions">
+          {#if updaterService.isTauri}
+            <span class="version-pill font-mono">
+              {t('updater.versionBadge', { version: updaterService.currentVersion || '—' })}
+            </span>
+            <button
+              type="button"
+              class="archival-btn-secondary"
+              disabled={updaterService.status === 'checking' || updaterService.status === 'downloading'}
+              onclick={() => updaterService.checkForUpdates({ silent: false })}
+            >
+              {updaterService.status === 'checking' ? t('updater.checkingButton') : t('updater.checkButton')}
+            </button>
+          {/if}
+          <button type="button" class="archival-btn-primary" onclick={onClose}>
+            <span>{isMobile ? t('helpGuide.ackMobile') : t('helpGuide.ackDesktop')}</span>
+          </button>
+        </div>
       </footer>
     </div>
   </div>
@@ -761,6 +777,46 @@
 
   .archival-btn-primary:hover {
     background-color: var(--primary-hover);
+  }
+
+  .footer-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .version-pill {
+    font-size: 11px;
+    color: var(--parchment-dim);
+    padding: 4px 8px;
+    border-radius: var(--radius-xs);
+    background-color: var(--surface-panel);
+    border: 1px solid var(--hairline-slate);
+  }
+
+  .archival-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-panel);
+    border: 1px solid var(--hairline-slate);
+    color: var(--parchment-muted);
+    font-size: 12px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .archival-btn-secondary:hover:not(:disabled) {
+    color: var(--parchment-bright);
+    border-color: var(--parchment-dim);
+  }
+
+  .archival-btn-secondary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
   /* 手機版視覺化流水線 × 嵌入網頁元素預覽 */
