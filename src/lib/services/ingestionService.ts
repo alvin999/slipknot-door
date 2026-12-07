@@ -1187,6 +1187,34 @@ export class IngestionService {
    * Supports both Tauri desktop extraction and authentic in-browser binary extraction
    * 支援重試機制與 RAW+JPG sidecar 備援讀取，避免相機 USB I/O 瞬斷造成缺圖
    */
+  /**
+   * 解析後端 tauri::ipc::Response 回傳的 Binary Frame：
+   * [4-byte LE u32 metadata_json_len][metadata_json_utf8][raw_image_bytes]
+   */
+  private static parsePreviewBinaryFrame(buffer: ArrayBuffer): EmbeddedPreviewResult {
+    if (buffer.byteLength < 4) {
+      throw new Error('Invalid preview binary frame: buffer too short');
+    }
+    const view = new DataView(buffer);
+    const metaLen = view.getUint32(0, true);
+    if (4 + metaLen > buffer.byteLength) {
+      throw new Error('Invalid preview binary frame: metadata length out of bounds');
+    }
+    const metaJson = new TextDecoder().decode(new Uint8Array(buffer, 4, metaLen));
+    const meta = JSON.parse(metaJson) as Omit<EmbeddedPreviewResult, 'jpeg_base64' | 'blob_url'>;
+    const imageBytes = new Uint8Array(buffer, 4 + metaLen);
+    const blob_url =
+      imageBytes.byteLength > 0
+        ? URL.createObjectURL(new Blob([imageBytes], { type: meta.mime_type || 'image/jpeg' }))
+        : undefined;
+
+    return {
+      ...meta,
+      jpeg_base64: '',
+      blob_url
+    };
+  }
+
   public static async extractPreview(
     filePath: string,
     fileBlob?: File,
@@ -1203,13 +1231,9 @@ export class IngestionService {
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
-          const res = await invoke<EmbeddedPreviewResult>('extract_embedded_jpeg', { filePath });
-          if (res && res.jpeg_base64 && !res.blob_url) {
-            // Immediately convert multi-megabyte Base64 payload into a lightweight Blob URL asynchronously via native browser fetch
-            res.blob_url = await this.base64ToBlobUrlAsync(res.jpeg_base64, res.mime_type || 'image/jpeg');
-            res.jpeg_base64 = ''; // Release raw base64 string from V8 heap immediately
-          }
-          if (res && (res.blob_url || res.jpeg_base64)) {
+          const buffer = await invoke<ArrayBuffer>('extract_embedded_jpeg', { filePath });
+          const res = this.parsePreviewBinaryFrame(buffer);
+          if (res && res.blob_url) {
             return res;
           }
           lastRes = res;
@@ -1225,17 +1249,11 @@ export class IngestionService {
       if (options?.sidecarPath) {
         for (let attempt = 0; attempt <= 1; attempt++) {
           try {
-            const sidecarRes = await invoke<EmbeddedPreviewResult>('extract_embedded_jpeg', {
+            const sidecarBuffer = await invoke<ArrayBuffer>('extract_embedded_jpeg', {
               filePath: options.sidecarPath
             });
-            if (sidecarRes && sidecarRes.jpeg_base64 && !sidecarRes.blob_url) {
-              sidecarRes.blob_url = await this.base64ToBlobUrlAsync(
-                sidecarRes.jpeg_base64,
-                sidecarRes.mime_type || 'image/jpeg'
-              );
-              sidecarRes.jpeg_base64 = '';
-            }
-            if (sidecarRes && (sidecarRes.blob_url || sidecarRes.jpeg_base64)) {
+            const sidecarRes = this.parsePreviewBinaryFrame(sidecarBuffer);
+            if (sidecarRes && sidecarRes.blob_url) {
               return {
                 ...sidecarRes,
                 file_path: filePath,

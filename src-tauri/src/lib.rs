@@ -5,7 +5,7 @@ pub mod models;
 use export::{delete_photo_file, resolve_export_path, save_exported_file};
 use ingestion::{RawExtractor, StorageDetector};
 use models::{
-    CameraMountInfo, EmbeddedPreviewResult, MountDetectionReport, RawPhotoItem, ScanDirectoryResult,
+    CameraMountInfo, MountDetectionReport, RawPhotoItem, ScanDirectoryResult,
 };
 
 // Tauri Commands for Ingestion & Fast Preview (Executed on dedicated threadpool to keep Webview IPC non-blocking)
@@ -41,10 +41,13 @@ async fn scan_directory_with_summary(path: String) -> Result<ScanDirectoryResult
 }
 
 #[tauri::command]
-async fn extract_embedded_jpeg(file_path: String) -> Result<EmbeddedPreviewResult, String> {
-    tauri::async_runtime::spawn_blocking(move || RawExtractor::extract_preview(&file_path))
-        .await
-        .map_err(|e| e.to_string())?
+async fn extract_embedded_jpeg(file_path: String) -> Result<tauri::ipc::Response, String> {
+    let frame = tauri::async_runtime::spawn_blocking(move || {
+        RawExtractor::extract_preview_frame(&file_path)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(frame))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

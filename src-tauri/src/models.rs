@@ -52,10 +52,9 @@ pub struct RawPhotoItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EmbeddedPreviewResult {
+pub struct EmbeddedPreviewMeta {
     pub file_path: String,
     pub mime_type: String,
-    pub jpeg_base64: String,
     pub extraction_time_ms: u64,
     pub exif: ExifMetadata,
 }

@@ -1,6 +1,4 @@
-use crate::models::{EmbeddedPreviewResult, ExifMetadata};
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use crate::models::{EmbeddedPreviewMeta, ExifMetadata};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -9,8 +7,10 @@ use std::time::Instant;
 pub struct RawExtractor;
 
 impl RawExtractor {
-    /// Extract embedded JPEG and optical EXIF within 50ms without full demosaicing
-    pub fn extract_preview(file_path_str: &str) -> Result<EmbeddedPreviewResult, String> {
+    /// Extract embedded JPEG/image bytes and optical EXIF within 50ms without full demosaicing
+    pub fn extract_preview_bytes(
+        file_path_str: &str,
+    ) -> Result<(EmbeddedPreviewMeta, Vec<u8>), String> {
         let start_time = Instant::now();
         let path = Path::new(file_path_str);
 
@@ -85,15 +85,37 @@ impl RawExtractor {
             Self::extract_comprehensive_exif(raw_buffer.as_deref(), &jpeg_bytes, path)
         };
 
-        let jpeg_base64 = BASE64.encode(&jpeg_bytes);
-
-        Ok(EmbeddedPreviewResult {
+        let meta = EmbeddedPreviewMeta {
             file_path: file_path_str.to_string(),
             mime_type,
-            jpeg_base64,
             extraction_time_ms,
             exif,
-        })
+        };
+
+        Ok((meta, jpeg_bytes))
+    }
+
+    /// 將預覽圖 metadata JSON 與原始二進位影像封裝為單一 Binary Frame：
+    /// `[4-byte LE u32 json_len][json_utf8_bytes][raw_image_bytes]`
+    pub fn extract_preview_frame(file_path_str: &str) -> Result<Vec<u8>, String> {
+        let (meta, image_bytes) = Self::extract_preview_bytes(file_path_str)?;
+        Self::encode_preview_frame(&meta, &image_bytes)
+    }
+
+    /// 編碼 Binary Frame 供 Tauri `ipc::Response` 直接零 Base64 傳送給前端
+    pub fn encode_preview_frame(
+        meta: &EmbeddedPreviewMeta,
+        image_bytes: &[u8],
+    ) -> Result<Vec<u8>, String> {
+        let meta_json = serde_json::to_vec(meta).map_err(|e| e.to_string())?;
+        let meta_len = u32::try_from(meta_json.len())
+            .map_err(|_| "Preview metadata exceeds 4GB limit".to_string())?;
+
+        let mut frame = Vec::with_capacity(4 + meta_json.len() + image_bytes.len());
+        frame.extend_from_slice(&meta_len.to_le_bytes());
+        frame.extend_from_slice(&meta_json);
+        frame.extend_from_slice(image_bytes);
+        Ok(frame)
     }
 
     /// Extract embedded preview and raw header buffer from TIFF-based RAW files (ARW, NEF, CR2, DNG)
@@ -1347,5 +1369,42 @@ mod tests {
         let mut cursor = Cursor::new(cr3);
         let extracted = RawExtractor::parse_cr3_isobmff_preview(&mut cursor, 0, total_len, 0);
         assert_eq!(extracted, Some(fake_jpeg));
+    }
+
+    #[test]
+    fn test_encode_preview_frame_layout() {
+        let meta = EmbeddedPreviewMeta {
+            file_path: "test.arw".to_string(),
+            mime_type: "image/jpeg".to_string(),
+            extraction_time_ms: 12,
+            exif: ExifMetadata {
+                camera_model: "SONY ILCE-7M4".to_string(),
+                lens_model: "FE 35mm F1.4 GM".to_string(),
+                iso: 400,
+                shutter_speed: "1/250s".to_string(),
+                aperture: "f/1.4".to_string(),
+                focal_length: "35mm".to_string(),
+                date_time: "2026:12:07 08:00:00".to_string(),
+                exposure_bias: None,
+                exposure_program: None,
+                metering_mode: None,
+                color_space: None,
+                color_temp: None,
+                tint: None,
+                flash: None,
+            },
+        };
+        let jpeg_payload = vec![0xFF, 0xD8, 0xFF, 0xD9];
+        let frame = RawExtractor::encode_preview_frame(&meta, &jpeg_payload).unwrap();
+
+        assert!(frame.len() > 4 + jpeg_payload.len());
+        let json_len = u32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]) as usize;
+        assert_eq!(frame.len(), 4 + json_len + jpeg_payload.len());
+
+        let decoded_meta: EmbeddedPreviewMeta =
+            serde_json::from_slice(&frame[4..4 + json_len]).unwrap();
+        assert_eq!(decoded_meta.file_path, "test.arw");
+        assert_eq!(decoded_meta.exif.camera_model, "SONY ILCE-7M4");
+        assert_eq!(&frame[4 + json_len..], jpeg_payload.as_slice());
     }
 }
