@@ -111,9 +111,10 @@ impl RawExtractor {
         if let Some((offset, length)) = Self::find_tiff_preview_tags(&buffer) {
             if offset + length <= buffer.len() {
                 if let Some(valid_jpeg) =
-                    Self::validate_or_trim_jpeg(buffer[offset..offset + length].to_vec())
+                    Self::validate_or_trim_jpeg(&buffer[offset..offset + length])
                 {
-                    return Ok((buffer, valid_jpeg));
+                    let valid_vec = valid_jpeg.to_vec();
+                    return Ok((buffer, valid_vec));
                 }
             } else if (offset as u64) < file_size {
                 let actual_len =
@@ -122,15 +123,41 @@ impl RawExtractor {
                 if file.seek(SeekFrom::Start(offset as u64)).is_ok()
                     && file.read_exact(&mut jpeg_bytes).is_ok()
                 {
-                    if let Some(valid_jpeg) = Self::validate_or_trim_jpeg(jpeg_bytes) {
-                        return Ok((buffer, valid_jpeg));
+                    if let Some(valid_len) =
+                        Self::validate_or_trim_jpeg(&jpeg_bytes).map(|v| v.len())
+                    {
+                        let final_jpeg = if valid_len == jpeg_bytes.len() {
+                            jpeg_bytes
+                        } else {
+                            jpeg_bytes[..valid_len].to_vec()
+                        };
+                        return Ok((buffer, final_jpeg));
                     }
                 }
             }
         }
 
         // 2. Fallback: 若前 1MB 找不到有效預覽圖 Tag，再擴展讀取至 16MB 進行二進位 JPEG 掃描
+        let largest_jpeg = Self::scan_embedded_jpegs_fallback(file, file_size, Some(&mut buffer))?;
+        Ok((buffer, largest_jpeg))
+    }
+
+    /// Fallback: 讀取檔案前段最多 16MB 並掃描出最大的內嵌 JPEG
+    fn scan_embedded_jpegs_fallback(
+        file: &mut File,
+        file_size: u64,
+        existing_buf: Option<&mut Vec<u8>>,
+    ) -> Result<Vec<u8>, String> {
         let stage2_len = std::cmp::min(file_size, 16 * 1024 * 1024) as usize;
+        let mut owned_buf;
+        let buffer = match existing_buf {
+            Some(buf) => buf,
+            None => {
+                owned_buf = Vec::new();
+                &mut owned_buf
+            }
+        };
+
         if stage2_len > buffer.len() {
             let prev_len = buffer.len();
             buffer.resize(stage2_len, 0);
@@ -140,18 +167,16 @@ impl RawExtractor {
                 .map_err(|e| e.to_string())?;
         }
 
-        let candidates = Self::find_embedded_jpegs(&buffer)?;
-        let largest_jpeg = candidates
+        let candidates = Self::find_embedded_jpegs(buffer)?;
+        candidates
             .into_iter()
             .max_by_key(|bytes| bytes.len())
-            .ok_or_else(|| "Failed to find preview candidate".to_string())?;
-
-        Ok((buffer, largest_jpeg))
+            .ok_or_else(|| "Failed to find preview candidate".to_string())
     }
 
-    /// 驗證擷取出的 JPEG 位元組是否完整（以 SOI 0xFF 0xD8 開頭且以 EOI 0xFF 0xD9 結尾）
+    /// 驗證擷取出的 JPEG 位元組切片是否完整（以 SOI 0xFF 0xD8 開頭且以 EOI 0xFF 0xD9 結尾）
     /// 若尾端有填充位元組（例如 0x00），嘗試透過 `parse_jpeg_end` 裁切至真實 EOI
-    fn validate_or_trim_jpeg(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    fn validate_or_trim_jpeg(bytes: &[u8]) -> Option<&[u8]> {
         if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
             return None;
         }
@@ -159,9 +184,9 @@ impl RawExtractor {
         if bytes[len - 2] == 0xFF && bytes[len - 1] == 0xD9 {
             return Some(bytes);
         }
-        if let Some(eoi) = Self::parse_jpeg_end(&bytes, 0) {
+        if let Some(eoi) = Self::parse_jpeg_end(bytes, 0) {
             if eoi > 24 * 1024 {
-                return Some(bytes[..eoi].to_vec());
+                return Some(&bytes[..eoi]);
             }
         }
         None
@@ -350,16 +375,12 @@ impl RawExtractor {
                         let next = buffer[pos + 1];
                         if next == 0xD9 {
                             return Some(pos + 2);
-                        } else if next == 0x00 || (0xD0..=0xD7).contains(&next) {
-                            pos += 2;
-                            continue;
                         } else if next == 0xFF {
                             pos += 1;
-                            continue;
                         } else {
                             pos += 2;
-                            continue;
                         }
+                        continue;
                     }
                     pos += 1;
                 }
@@ -413,17 +434,6 @@ impl RawExtractor {
         }
     }
 
-    /// Extract embedded preview from TIFF-based RAW files (ARW, NEF, CR2, DNG)
-    fn extract_from_tiff_raw(file: &mut File, file_size: u64) -> Result<Vec<u8>, String> {
-        let (_, jpeg) = Self::extract_from_tiff_raw_with_buffer(file, file_size)?;
-        Ok(jpeg)
-    }
-
-    /// Extract largest embedded JPEG from TIFF raw candidates
-    fn extract_from_tiff_raw_largest(file: &mut File, file_size: u64) -> Result<Vec<u8>, String> {
-        Self::extract_from_tiff_raw(file, file_size)
-    }
-
     /// Fujifilm RAF embedded JPEG parser
     fn extract_from_fuji_raf(file: &mut File) -> Result<Vec<u8>, String> {
         let mut header = [0u8; 128];
@@ -445,12 +455,218 @@ impl RawExtractor {
         }
 
         let file_size = file.metadata().map(|m| m.len()).unwrap_or(12 * 1024 * 1024);
-        Self::extract_from_tiff_raw_largest(file, file_size)
+        Self::scan_embedded_jpegs_fallback(file, file_size, None)
     }
 
     /// Canon CR3 (ISOBMFF) embedded JPEG extractor
+    /// 優先解析 ISOBMFF Box 樹定位 Canon UUID / PRVW 預覽圖，若無則 fallback 至前 16MB 掃描
     fn extract_from_cr3(file: &mut File, file_size: u64) -> Result<Vec<u8>, String> {
-        Self::extract_from_tiff_raw_largest(file, file_size)
+        if let Some(jpeg) = Self::parse_cr3_isobmff_preview(file, 0, file_size, 0) {
+            return Ok(jpeg);
+        }
+        Self::scan_embedded_jpegs_fallback(file, file_size, None)
+    }
+
+    /// 遞迴巡覽 Canon CR3 ISOBMFF Box 結構尋找 PRVW 內嵌預覽圖
+    fn parse_cr3_isobmff_preview<R: Read + Seek>(
+        reader: &mut R,
+        start: u64,
+        end: u64,
+        depth: usize,
+    ) -> Option<Vec<u8>> {
+        // Canon CR3 metadata UUID: 85c0b687-820f-11e0-8111-f4ce462b6a48
+        const CANON_CR3_UUID: [u8; 16] = [
+            0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b,
+            0x6a, 0x48,
+        ];
+        if depth > 8 || start + 8 > end {
+            return None;
+        }
+
+        let mut pos = start;
+        let mut hdr = [0u8; 8];
+        while pos + 8 <= end {
+            if reader.seek(SeekFrom::Start(pos)).is_err() || reader.read_exact(&mut hdr).is_err() {
+                break;
+            }
+
+            let raw_size = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as u64;
+            let box_type = &hdr[4..8];
+
+            let (box_size, header_len) = if raw_size == 1 {
+                let mut ext = [0u8; 8];
+                if pos + 16 > end || reader.read_exact(&mut ext).is_err() {
+                    break;
+                }
+                (u64::from_be_bytes(ext), 16u64)
+            } else if raw_size == 0 {
+                (end - pos, 8u64)
+            } else {
+                (raw_size, 8u64)
+            };
+
+            if box_size < header_len || pos.saturating_add(box_size) > end {
+                break;
+            }
+
+            let payload_start = pos + header_len;
+            let box_end = pos + box_size;
+
+            if box_type == b"PRVW" {
+                let payload_len = (box_end - payload_start) as usize;
+                if payload_len >= 20 && payload_len <= 32 * 1024 * 1024 {
+                    let mut payload = vec![0u8; payload_len];
+                    if reader.seek(SeekFrom::Start(payload_start)).is_ok()
+                        && reader.read_exact(&mut payload).is_ok()
+                    {
+                        let search_limit = std::cmp::min(payload.len().saturating_sub(3), 64);
+                        for i in 0..search_limit {
+                            if payload[i] == 0xFF && payload[i + 1] == 0xD8 && payload[i + 2] == 0xFF
+                            {
+                                if let Some(valid) = Self::validate_or_trim_jpeg(&payload[i..]) {
+                                    return Some(valid.to_vec());
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if box_type == b"uuid" && payload_start + 16 <= box_end {
+                let mut uuid = [0u8; 16];
+                if reader.seek(SeekFrom::Start(payload_start)).is_ok()
+                    && reader.read_exact(&mut uuid).is_ok()
+                {
+                    if uuid == CANON_CR3_UUID {
+                        if let Some(jpeg) = Self::parse_cr3_isobmff_preview(
+                            reader,
+                            payload_start + 16,
+                            box_end,
+                            depth + 1,
+                        ) {
+                            return Some(jpeg);
+                        }
+                    }
+                }
+            } else if matches!(box_type, b"moov" | b"trak" | b"mdia" | b"minf" | b"stbl") {
+                if let Some(jpeg) =
+                    Self::parse_cr3_isobmff_preview(reader, payload_start, box_end, depth + 1)
+                {
+                    return Some(jpeg);
+                }
+            }
+
+            pos = box_end;
+        }
+
+        None
+    }
+
+    /// 僅讀取檔案前段 EXIF 取得相機型號，避免偵測磁碟時提取整張預覽圖與進行 Base64 編碼
+    pub fn extract_camera_model(path: &Path) -> Option<String> {
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        if ext == "png" || ext == "webp" {
+            return None;
+        }
+
+        let mut file = File::open(path).ok()?;
+        let file_size = file.metadata().ok()?.len();
+        let read_len = std::cmp::min(file_size, 1024 * 1024) as usize;
+        if read_len < 16 {
+            return None;
+        }
+
+        let mut buf = vec![0u8; read_len];
+        file.read_exact(&mut buf).ok()?;
+
+        let mut model = String::new();
+        let mut dummy_lens = String::new();
+        let mut dummy_iso = 0u32;
+        let mut dummy_shutter = String::new();
+        let mut dummy_aperture = String::new();
+        let mut dummy_focal = String::new();
+        let mut dummy_dt = String::new();
+        let mut dummy_bias = None;
+        let mut dummy_prog = None;
+        let mut dummy_meter = None;
+        let mut dummy_space = None;
+        let mut dummy_temp = None;
+        let mut dummy_tint = None;
+        let mut dummy_flash = None;
+
+        if (buf[0] == b'I' && buf[1] == b'I') || (buf[0] == b'M' && buf[1] == b'M') {
+            Self::parse_tiff_exif(
+                &buf,
+                &mut model,
+                &mut dummy_lens,
+                &mut dummy_iso,
+                &mut dummy_shutter,
+                &mut dummy_aperture,
+                &mut dummy_focal,
+                &mut dummy_dt,
+                &mut dummy_bias,
+                &mut dummy_prog,
+                &mut dummy_meter,
+                &mut dummy_space,
+                &mut dummy_temp,
+                &mut dummy_tint,
+                &mut dummy_flash,
+            );
+        } else if buf[0] == 0xFF && buf[1] == 0xD8 {
+            let mut idx = 2;
+            while idx + 4 < buf.len() {
+                if buf[idx] == 0xFF && buf[idx + 1] == 0xE1 {
+                    let app1_len = u16::from_be_bytes([buf[idx + 2], buf[idx + 3]]) as usize;
+                    if app1_len < 2 {
+                        break;
+                    }
+                    let payload_start = idx + 4;
+                    let payload_end = std::cmp::min(payload_start + app1_len - 2, buf.len());
+                    if payload_end > payload_start + 6
+                        && buf[payload_start..payload_start + 6].starts_with(b"Exif\0\0")
+                    {
+                        Self::parse_tiff_exif(
+                            &buf[payload_start + 6..payload_end],
+                            &mut model,
+                            &mut dummy_lens,
+                            &mut dummy_iso,
+                            &mut dummy_shutter,
+                            &mut dummy_aperture,
+                            &mut dummy_focal,
+                            &mut dummy_dt,
+                            &mut dummy_bias,
+                            &mut dummy_prog,
+                            &mut dummy_meter,
+                            &mut dummy_space,
+                            &mut dummy_temp,
+                            &mut dummy_tint,
+                            &mut dummy_flash,
+                        );
+                        break;
+                    }
+                    idx += 2 + app1_len;
+                } else if buf[idx] == 0xFF && buf[idx + 1] == 0xDA {
+                    break;
+                } else if buf[idx] == 0xFF {
+                    let seg_len = u16::from_be_bytes([buf[idx + 2], buf[idx + 3]]) as usize;
+                    if seg_len < 2 {
+                        break;
+                    }
+                    idx += 2 + seg_len;
+                } else {
+                    idx += 1;
+                }
+            }
+        }
+
+        let trimmed = model.trim().to_string();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
     }
 
     /// Pure binary parser extracting authentic EXIF without hardcoded values
@@ -540,6 +756,10 @@ impl RawExtractor {
                 if jpeg_bytes[idx] == 0xFF && jpeg_bytes[idx + 1] == 0xE1 {
                     let app1_len =
                         u16::from_be_bytes([jpeg_bytes[idx + 2], jpeg_bytes[idx + 3]]) as usize;
+                    if app1_len < 2 {
+                        idx += 2;
+                        continue;
+                    }
                     let payload_start = idx + 4;
                     let payload_end = std::cmp::min(payload_start + app1_len - 2, len);
 
@@ -573,6 +793,10 @@ impl RawExtractor {
                 } else if jpeg_bytes[idx] == 0xFF {
                     let seg_len =
                         u16::from_be_bytes([jpeg_bytes[idx + 2], jpeg_bytes[idx + 3]]) as usize;
+                    if seg_len < 2 {
+                        idx += 2;
+                        continue;
+                    }
                     idx += 2 + seg_len;
                 } else {
                     idx += 1;
@@ -623,12 +847,15 @@ impl RawExtractor {
             }
         }
 
-        // If specific tags were missing from embedded header, format gracefully
+        // If specific tags were missing from embedded header, fall back to file modified timestamp
         if date_time == "--" {
             if let Ok(meta) = path.metadata() {
-                if let Ok(created) = meta.modified() {
-                    let datetime: ChronoFreeDt = created.into();
-                    date_time = datetime.to_string();
+                if let Ok(modified) = meta.modified() {
+                    let secs = modified
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs();
+                    date_time = format!("時間戳記: {}", secs);
                 }
             }
         }
@@ -1031,23 +1258,10 @@ impl RawExtractor {
     }
 }
 
-// Lightweight timestamp formatter
-struct ChronoFreeDt(u64);
-impl From<std::time::SystemTime> for ChronoFreeDt {
-    fn from(t: std::time::SystemTime) -> Self {
-        let dur = t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-        Self(dur.as_secs())
-    }
-}
-impl std::fmt::Display for ChronoFreeDt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "時間戳記: {}", self.0)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     #[test]
     fn test_parse_jpeg_end_skips_embedded_thumbnail() {
@@ -1092,13 +1306,46 @@ mod tests {
     fn test_validate_or_trim_jpeg_rejects_truncated_and_accepts_valid() {
         // 截斷的 JPEG（缺少 EOI 0xFF 0xD9）應被拒絕
         let truncated = vec![0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x04, 0x12, 0x34];
-        assert!(RawExtractor::validate_or_trim_jpeg(truncated).is_none());
+        assert!(RawExtractor::validate_or_trim_jpeg(&truncated).is_none());
 
         // 完整結尾的 JPEG 應通過驗證
         let valid = vec![0xFF, 0xD8, 0xFF, 0xD9];
         assert_eq!(
-            RawExtractor::validate_or_trim_jpeg(valid.clone()),
-            Some(valid)
+            RawExtractor::validate_or_trim_jpeg(&valid),
+            Some(valid.as_slice())
         );
+    }
+
+    #[test]
+    fn test_parse_cr3_isobmff_preview_extracts_prvw_box() {
+        // 建構合成的 Canon CR3 ISOBMFF 結構: ftyp + uuid(Canon) -> PRVW -> JPEG
+        let mut cr3 = Vec::new();
+        let push_box = |target: &mut Vec<u8>, box_type: &[u8; 4], payload: &[u8]| {
+            let size = (8 + payload.len()) as u32;
+            target.extend_from_slice(&size.to_be_bytes());
+            target.extend_from_slice(box_type);
+            target.extend_from_slice(payload);
+        };
+
+        push_box(&mut cr3, b"ftyp", b"crx \x00\x00\x00\x00crx ");
+
+        let fake_jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x02, 0xFF, 0xD9];
+        let mut prvw_payload = vec![0u8; 16]; // Canon PRVW metadata header
+        prvw_payload.extend_from_slice(&fake_jpeg);
+
+        let mut prvw_box = Vec::new();
+        push_box(&mut prvw_box, b"PRVW", &prvw_payload);
+
+        let mut uuid_payload = vec![
+            0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b,
+            0x6a, 0x48,
+        ];
+        uuid_payload.extend_from_slice(&prvw_box);
+        push_box(&mut cr3, b"uuid", &uuid_payload);
+
+        let total_len = cr3.len() as u64;
+        let mut cursor = Cursor::new(cr3);
+        let extracted = RawExtractor::parse_cr3_isobmff_preview(&mut cursor, 0, total_len, 0);
+        assert_eq!(extracted, Some(fake_jpeg));
     }
 }

@@ -123,19 +123,9 @@ impl StorageDetector {
             // Dynamically resolve real camera model from image binary EXIF header
             let volume_name = if file_count > 0 {
                 if let Some(first_photo) = Self::find_first_image(scan_root, dcim_path.is_some()) {
-                    if let Ok(preview) =
-                        RawExtractor::extract_preview(&first_photo.to_string_lossy())
-                    {
-                        let model = preview.exif.camera_model.trim().to_string();
-                        let is_fallback_label = model.is_empty()
-                            || model.ends_with("相機檔案")
-                            || model.ends_with("影像");
-                        if !is_fallback_label {
-                            resolved_camera_model = Some(model.clone());
-                            format!("{} ({})", model, raw_dirname)
-                        } else {
-                            raw_dirname
-                        }
+                    if let Some(model) = RawExtractor::extract_camera_model(&first_photo) {
+                        resolved_camera_model = Some(model.clone());
+                        format!("{} ({})", model, raw_dirname)
                     } else {
                         raw_dirname
                     }
