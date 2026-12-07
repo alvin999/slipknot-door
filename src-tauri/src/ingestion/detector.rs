@@ -60,21 +60,35 @@ impl StorageDetector {
         String::from_utf8_lossy(&out).to_string()
     }
 
+    fn is_ignored_dir(path: &Path) -> bool {
+        path.file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(|name| {
+                name.starts_with('.')
+                    || name.eq_ignore_ascii_case("System Volume Information")
+                    || name.eq_ignore_ascii_case("$RECYCLE.BIN")
+            })
+    }
+
+    fn has_allowed_extension(ext: &str, allowed: &[&str]) -> bool {
+        allowed.iter().any(|&a| ext.eq_ignore_ascii_case(a))
+    }
+
     /// Locate DCIM folder directly under mount_path or one level deeper (common on MTP devices like store_00010001/DCIM)
     fn find_dcim_dir(mount_path: &Path) -> Option<PathBuf> {
         for name in ["DCIM", "dcim"] {
             let direct = mount_path.join(name);
-            if direct.exists() && direct.is_dir() {
+            if direct.is_dir() {
                 return Some(direct);
             }
         }
         if let Ok(entries) = fs::read_dir(mount_path) {
             for entry in entries.flatten() {
                 let sub = entry.path();
-                if sub.is_dir() {
+                if sub.is_dir() && !Self::is_ignored_dir(&sub) {
                     for name in ["DCIM", "dcim"] {
                         let nested = sub.join(name);
-                        if nested.exists() && nested.is_dir() {
+                        if nested.is_dir() {
                             return Some(nested);
                         }
                     }
@@ -98,7 +112,7 @@ impl StorageDetector {
         let checked_points = mount_points.len();
 
         for (mount_path, protocol) in mount_points {
-            if !mount_path.exists() || !mount_path.is_dir() {
+            if !mount_path.is_dir() {
                 continue;
             }
 
@@ -111,19 +125,20 @@ impl StorageDetector {
             let is_camera = dcim_path.is_some() || protocol == "mtp" || protocol == "ptp";
             let scan_root = dcim_path.as_deref().unwrap_or(&mount_path);
 
-            let file_count = if dcim_path.is_some() {
-                Self::count_raw_files(scan_root)
+            // 單次走訪同時計算去重複張數並取得第一張代表性影像路徑，避免重複掃描整個磁碟樹
+            let (file_count, first_photo) = if dcim_path.is_some() {
+                Self::scan_mount_summary(scan_root, 8, true)
             } else {
                 // For external disks without DCIM, only count genuine camera RAW files (exclude loose JPG/PNG/WebP)
-                Self::count_shallow_raw_files(&mount_path, 2, false)
+                Self::scan_mount_summary(&mount_path, 2, false)
             };
 
             let mut resolved_camera_model: Option<String> = None;
 
             // Dynamically resolve real camera model from image binary EXIF header
             let volume_name = if file_count > 0 {
-                if let Some(first_photo) = Self::find_first_image(scan_root, dcim_path.is_some()) {
-                    if let Some(model) = RawExtractor::extract_camera_model(&first_photo) {
+                if let Some(photo_path) = first_photo {
+                    if let Some(model) = RawExtractor::extract_camera_model(&photo_path) {
                         resolved_camera_model = Some(model.clone());
                         format!("{} ({})", model, raw_dirname)
                     } else {
@@ -170,13 +185,14 @@ impl StorageDetector {
         }
     }
 
-    fn count_shallow_raw_files(
+    /// 單次遞迴走訪：計算去重複後的相片張數，並回傳第一張適合讀取相機型號的代表性影像
+    fn scan_mount_summary(
         dir: &Path,
         max_depth: usize,
         include_standard_images: bool,
-    ) -> usize {
+    ) -> (usize, Option<PathBuf>) {
         if max_depth == 0 {
-            return 0;
+            return (0, None);
         }
         let allowed_exts = if include_standard_images {
             RAW_EXTENSIONS
@@ -184,37 +200,41 @@ impl StorageDetector {
             RAW_ONLY_EXTENSIONS
         };
         let mut count = 0;
+        let mut first_image: Option<PathBuf> = None;
+
         if let Ok(entries) = fs::read_dir(dir) {
             let mut stems = HashSet::new();
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
-                    if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-                        if name.starts_with('.')
-                            || name == "System Volume Information"
-                            || name == "$RECYCLE.BIN"
-                        {
-                            continue;
-                        }
+                    if Self::is_ignored_dir(&path) {
+                        continue;
                     }
-                    count += Self::count_shallow_raw_files(
+                    let (sub_count, sub_first) = Self::scan_mount_summary(
                         &path,
                         max_depth - 1,
                         include_standard_images,
                     );
-                } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-                    if allowed_exts.contains(&ext.to_lowercase().as_str()) {
-                        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                            stems.insert(stem.to_uppercase());
-                        } else {
-                            count += 1;
-                        }
+                    count += sub_count;
+                    if first_image.is_none() {
+                        first_image = sub_first;
+                    }
+                } else if let Some(ext) = path.extension().and_then(|s| s.to_str())
+                    && Self::has_allowed_extension(ext, allowed_exts)
+                {
+                    if first_image.is_none() {
+                        first_image = Some(path.clone());
+                    }
+                    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                        stems.insert(stem.to_uppercase());
+                    } else {
+                        count += 1;
                     }
                 }
             }
             count += stems.len();
         }
-        count
+        (count, first_image)
     }
 
     /// Read dynamic mount points directly from standard OS system tables and user-space MTP/GVFS mounts
@@ -224,7 +244,7 @@ impl StorageDetector {
         let mut notes: Vec<String> = Vec::new();
 
         let mut push_unique = |path: PathBuf, protocol: &str| {
-            if path.exists() && path.is_dir() && seen.insert(path.clone()) {
+            if path.is_dir() && seen.insert(path.clone()) {
                 mount_points.push((path, protocol.to_string()));
             }
         };
@@ -358,55 +378,6 @@ impl StorageDetector {
         unsafe { GetDriveTypeW(wide.as_ptr()) == DRIVE_REMOVABLE }
     }
 
-    /// Find the first image in directory recursively for binary EXIF extraction
-    fn find_first_image(dir: &Path, include_standard_images: bool) -> Option<PathBuf> {
-        let allowed_exts = if include_standard_images {
-            RAW_EXTENSIONS
-        } else {
-            RAW_ONLY_EXTENSIONS
-        };
-        if let Ok(entries) = fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    if let Some(found) = Self::find_first_image(&path, include_standard_images) {
-                        return Some(found);
-                    }
-                } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-                    if allowed_exts.contains(&ext.to_lowercase().as_str()) {
-                        return Some(path);
-                    }
-                }
-            }
-        }
-        None
-    }
-
-    /// Count supported RAW & JPEG images in directory recursively.
-    /// Deduplicates RAW+JPEG pairs sharing the same file stem to report authentic shutter exposures.
-    fn count_raw_files(dir: &Path) -> usize {
-        let mut count = 0;
-        if let Ok(entries) = fs::read_dir(dir) {
-            let mut stems = HashSet::new();
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    count += Self::count_raw_files(&path);
-                } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-                    if RAW_EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
-                        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                            stems.insert(stem.to_uppercase());
-                        } else {
-                            count += 1;
-                        }
-                    }
-                }
-            }
-            count += stems.len();
-        }
-        count
-    }
-
     /// Scan directory and list raw photos with diagnostic summary
     pub fn scan_directory_with_summary(dir_path: &str) -> Result<ScanDirectoryResult, String> {
         let path = Path::new(dir_path);
@@ -466,11 +437,13 @@ impl StorageDetector {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
-                    sub_dirs.push(path);
+                    if !Self::is_ignored_dir(&path) {
+                        sub_dirs.push(path);
+                    }
                 } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
+                    let is_raw = Self::has_allowed_extension(ext, RAW_ONLY_EXTENSIONS);
+                    let is_img = !is_raw && Self::has_allowed_extension(ext, STANDARD_IMAGE_EXTENSIONS);
                     let ext_lower = ext.to_lowercase();
-                    let is_raw = RAW_ONLY_EXTENSIONS.contains(&ext_lower.as_str());
-                    let is_img = STANDARD_IMAGE_EXTENSIONS.contains(&ext_lower.as_str());
 
                     if is_raw || is_img {
                         let filename = entry.file_name().to_string_lossy().to_string();

@@ -7,7 +7,8 @@ use std::time::Instant;
 pub struct RawExtractor;
 
 impl RawExtractor {
-    /// Extract embedded JPEG/image bytes and optical EXIF within 50ms without full demosaicing
+    /// Fast-path extractor that reads the embedded preview image and optical EXIF
+    /// directly from headers/containers, avoiding expensive full RAW demosaicing.
     pub fn extract_preview_bytes(
         file_path_str: &str,
     ) -> Result<(EmbeddedPreviewMeta, Vec<u8>), String> {
@@ -139,8 +140,7 @@ impl RawExtractor {
                     return Ok((buffer, valid_vec));
                 }
             } else if (offset as u64) < file_size {
-                let actual_len =
-                    std::cmp::min(length as u64, file_size - offset as u64) as usize;
+                let actual_len = std::cmp::min(length as u64, file_size - offset as u64) as usize;
                 let mut jpeg_bytes = vec![0u8; actual_len];
                 if file.seek(SeekFrom::Start(offset as u64)).is_ok()
                     && file.read_exact(&mut jpeg_bytes).is_ok()
@@ -543,7 +543,9 @@ impl RawExtractor {
                     {
                         let search_limit = std::cmp::min(payload.len().saturating_sub(3), 64);
                         for i in 0..search_limit {
-                            if payload[i] == 0xFF && payload[i + 1] == 0xD8 && payload[i + 2] == 0xFF
+                            if payload[i] == 0xFF
+                                && payload[i + 1] == 0xD8
+                                && payload[i + 2] == 0xFF
                             {
                                 if let Some(valid) = Self::validate_or_trim_jpeg(&payload[i..]) {
                                     return Some(valid.to_vec());

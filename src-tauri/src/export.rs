@@ -56,7 +56,20 @@ pub fn resolve_export_path(target_dir: String, sub_dir: Option<String>) -> Resul
 /// Save exported photo binary directly to the target directory on local disk.
 /// Recursively creates parent directories if needed and uses native OS path separators.
 #[tauri::command]
-pub fn save_exported_file(
+pub async fn save_exported_file(
+    target_dir: String,
+    sub_dir: Option<String>,
+    filename: String,
+    data: Vec<u8>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        save_exported_file_sync(target_dir, sub_dir, filename, data)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn save_exported_file_sync(
     target_dir: String,
     sub_dir: Option<String>,
     filename: String,
@@ -88,12 +101,18 @@ pub fn save_exported_file(
 }
 
 /// Delete photo file from physical disk with cross-platform Recycle Bin / Trash support.
-/// - On Windows: attempts to move to Recycle Bin via PowerShell / VisualBasic FileSystem.
+/// - On Windows: moves to Recycle Bin via native Shell API (`SHFileOperationW`), avoiding PowerShell startup overhead.
 /// - On macOS: attempts to move to Trash via native AppleScript (osascript).
 /// - On Linux: attempts to move to Trash via FreeDesktop gio trash.
 /// - Falls back to permanent removal (fs::remove_file) if trash is unavailable (e.g. FAT32 memory cards).
 #[tauri::command]
-pub fn delete_photo_file(file_path: String) -> Result<(), String> {
+pub async fn delete_photo_file(file_path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || delete_photo_file_sync(file_path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn delete_photo_file_sync(file_path: String) -> Result<(), String> {
     let trimmed = file_path.trim();
     if trimmed.is_empty() {
         return Err("檔案路徑不能為空".to_string());
@@ -106,22 +125,11 @@ pub fn delete_photo_file(file_path: String) -> Result<(), String> {
         return Err("僅允許刪除一般檔案，禁止操作目錄或符號連結".to_string());
     }
 
-    // 1. Windows: 優先移入資源回收筒（透過環境變數傳遞路徑，避免指令注入）
+    // 1. Windows: 直接呼叫原生 SHFileOperationW 移入資源回收筒（避免每次啟動 PowerShell 的數百毫秒延遲）
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        let ps_cmd = "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($env:SLIPKNOT_DELETE_TARGET, 'OnlyErrorDialogs', 'SendToRecycleBin')";
-        let status = std::process::Command::new("powershell")
-            .creation_flags(CREATE_NO_WINDOW)
-            .env("SLIPKNOT_DELETE_TARGET", path.as_os_str())
-            .args(["-NoProfile", "-NonInteractive", "-Command", ps_cmd])
-            .status();
-
-        if let Ok(s) = status {
-            if s.success() && !path.exists() {
-                return Ok(());
-            }
+        if send_to_recycle_bin_windows(&path) && !path.exists() {
+            return Ok(());
         }
     }
 
@@ -158,6 +166,56 @@ pub fn delete_photo_file(file_path: String) -> Result<(), String> {
 
     // 4. 降級：若不支援回收筒（例如外接 FAT32 記憶卡）或上述指令失敗，以標準 remove_file 永久刪除
     fs::remove_file(&path).map_err(|e| format!("刪除磁碟檔案失敗 ({}): {}", path.display(), e))
+}
+
+#[cfg(target_os = "windows")]
+fn send_to_recycle_bin_windows(path: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+
+    const FO_DELETE: u32 = 0x0003;
+    const FOF_SILENT: u16 = 0x0004;
+    const FOF_NOCONFIRMATION: u16 = 0x0010;
+    const FOF_ALLOWUNDO: u16 = 0x0040;
+    const FOF_NOERRORUI: u16 = 0x0400;
+
+    #[repr(C)]
+    struct ShFileOpStructW {
+        hwnd: *mut std::ffi::c_void,
+        w_func: u32,
+        p_from: *const u16,
+        p_to: *const u16,
+        f_flags: u16,
+        f_any_operations_aborted: i32,
+        h_name_mappings: *mut std::ffi::c_void,
+        lpsz_progress_title: *const u16,
+    }
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHFileOperationW(lp_file_op: *mut ShFileOpStructW) -> i32;
+    }
+
+    // SHFileOperationW 要求 pFrom 必須以兩個連續 null 字元 (\0\0) 結尾
+    let wide_from: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain([0u16, 0u16])
+        .collect();
+
+    let mut op = ShFileOpStructW {
+        hwnd: std::ptr::null_mut(),
+        w_func: FO_DELETE,
+        p_from: wide_from.as_ptr(),
+        p_to: std::ptr::null(),
+        f_flags: FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT,
+        f_any_operations_aborted: 0,
+        h_name_mappings: std::ptr::null_mut(),
+        lpsz_progress_title: std::ptr::null(),
+    };
+
+    // Safety: wide_from 為 double-null 結尾的合法 UTF-16 緩衝區，且於呼叫期間保持有效
+    let res = unsafe { SHFileOperationW(&mut op) };
+    res == 0 && op.f_any_operations_aborted == 0
 }
 
 #[cfg(test)]
