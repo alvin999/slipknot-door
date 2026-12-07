@@ -170,7 +170,11 @@ impl StorageDetector {
         }
     }
 
-    fn count_shallow_raw_files(dir: &Path, max_depth: usize, include_standard_images: bool) -> usize {
+    fn count_shallow_raw_files(
+        dir: &Path,
+        max_depth: usize,
+        include_standard_images: bool,
+    ) -> usize {
         if max_depth == 0 {
             return 0;
         }
@@ -193,7 +197,11 @@ impl StorageDetector {
                             continue;
                         }
                     }
-                    count += Self::count_shallow_raw_files(&path, max_depth - 1, include_standard_images);
+                    count += Self::count_shallow_raw_files(
+                        &path,
+                        max_depth - 1,
+                        include_standard_images,
+                    );
                 } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
                     if allowed_exts.contains(&ext.to_lowercase().as_str()) {
                         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {

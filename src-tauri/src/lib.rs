@@ -4,9 +4,7 @@ pub mod models;
 
 use export::{delete_photo_file, resolve_export_path, save_exported_file};
 use ingestion::{RawExtractor, StorageDetector};
-use models::{
-    CameraMountInfo, MountDetectionReport, RawPhotoItem, ScanDirectoryResult,
-};
+use models::{CameraMountInfo, MountDetectionReport, RawPhotoItem, ScanDirectoryResult};
 
 // Tauri Commands for Ingestion & Fast Preview (Executed on dedicated threadpool to keep Webview IPC non-blocking)
 
