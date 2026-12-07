@@ -91,6 +91,17 @@ class UpdaterService {
   }
 
   /**
+   * 僅保留 Changelog 區段，過濾 Release body 附帶的跨平台安裝說明
+   */
+  private formatReleaseNotes(rawBody?: string | null): string {
+    if (!rawBody) return '';
+    return rawBody
+      .split(/\r?\n(?=## 📦)/)[0]
+      .replace(/\r?\n---\s*$/, '')
+      .trim();
+  }
+
+  /**
    * 檢查是否有新版本
    * @param options.silent true 代表背景靜默檢查（忽略已略過版本與網路錯誤提示）
    */
@@ -123,7 +134,7 @@ class UpdaterService {
 
       this.pendingUpdate = update;
       this.latestVersion = update.version;
-      this.releaseNotes = update.body?.trim() || '';
+      this.releaseNotes = this.formatReleaseNotes(update.body);
       this.status = 'available';
 
       if (silent) {
