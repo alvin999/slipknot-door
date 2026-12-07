@@ -423,6 +423,23 @@ function win32SvelteVirtualCssFixPlugin() {
         return path.win32.normalize(source);
       }
     },
+    transform(code, id) {
+      if (process.platform === "win32" && id.includes("?svelte&type=style")) {
+        const info = this.getModuleInfo(id);
+        if (info?.meta?.vite?.cssScopeTo) {
+          info.meta.vite.cssScopeTo = undefined;
+          return {
+            code,
+            map: null,
+            meta: {
+              vite: {
+                cssScopeTo: undefined,
+              },
+            },
+          };
+        }
+      }
+    },
   };
 }
 
