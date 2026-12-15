@@ -26,31 +26,67 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           node << 'EOF'
-            const { execSync } = require("node:child_process");
+            const { execFileSync } = require("node:child_process");
 
             const getPkgInfo = (pkg) => {
-              const out = execSync(`npm view ${pkg}@latest version peerDependencies --json`, { encoding: "utf8" });
+              const out = execFileSync("npm", ["view", `${pkg}@latest`, "version", "peerDependencies", "--json"], {
+                encoding: "utf8"
+              });
               return JSON.parse(out);
+            };
+
+            const parseSemver = (ver) => {
+              const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(ver.trim());
+              return match ? match.slice(1).map(Number) : null;
+            };
+
+            // Verify both that the peer range includes TS 7 and that typescript@latest satisfies it
+            const satisfiesTs7 = (range, latestVer) => {
+              const latest = parseSemver(latestVer);
+              if (!latest || latest[0] < 7) return false;
+              const [maj, min, pat] = latest;
+
+              return range.split("||").some((part) => {
+                const token = part.trim();
+                const m = /^(\^|~|>=)?\s*7(?:\.(\d+|x|\*)(?:\.(\d+|x|\*))?)?$/.exec(token);
+                if (!m) return false;
+
+                const op = m[1] || "";
+                const reqMin = m[2] && m[2] !== "x" && m[2] !== "*" ? Number(m[2]) : 0;
+                const reqPat = m[3] && m[3] !== "x" && m[3] !== "*" ? Number(m[3]) : 0;
+
+                if (op === "~") {
+                  return maj === 7 && min === reqMin && pat >= reqPat;
+                }
+                if (op === ">=") {
+                  return maj > 7 || (maj === 7 && (min > reqMin || (min === reqMin && pat >= reqPat)));
+                }
+                return maj === 7 && (min > reqMin || (min === reqMin && pat >= reqPat));
+              });
             };
 
             const kit = getPkgInfo("@sveltejs/kit");
             const check = getPkgInfo("svelte-check");
+            const tsLatest = execFileSync("npm", ["view", "typescript@latest", "version"], {
+              encoding: "utf8"
+            }).trim();
 
             const kitTs = kit?.peerDependencies?.typescript || "";
             const checkTs = check?.peerDependencies?.typescript || "";
-            const supportsTs7 = (range) => /(?:^|[\s|>=^~])7(?:\.|$|\s|\|)/.test(range);
 
             console.log(`@sveltejs/kit@${kit.version} -> typescript peer: "${kitTs}"`);
             console.log(`svelte-check@${check.version} -> typescript peer: "${checkTs}"`);
+            console.log(`typescript@latest -> "${tsLatest}"`);
 
-            if (!supportsTs7(kitTs) || !supportsTs7(checkTs)) {
-              console.log("Upstream does not support TypeScript 7 yet. Nothing to do.");
+            if (!satisfiesTs7(kitTs, tsLatest) || !satisfiesTs7(checkTs, tsLatest)) {
+              console.log(`typescript@latest (${tsLatest}) does not satisfy both peerDependencies yet. Nothing to do.`);
               process.exit(0);
             }
 
             const title = "chore(deps): SvelteKit & svelte-check now support TypeScript 7";
-            const existing = execSync(
-              `gh issue list --repo "${process.env.GH_REPO}" --state open --search "${title} in:title" --json number`,
+            const existing = execFileSync(
+              "gh",
+              ["issue", "list", "--repo", process.env.GH_REPO, "--state", "open", "--search", `${title} in:title`, "--json", "number"],
               { encoding: "utf8" }
             );
             if (JSON.parse(existing).length > 0) {
@@ -59,7 +95,7 @@ jobs:
             }
 
             const body = [
-              "Upstream Svelte tooling now supports TypeScript 7:",
+              `Upstream Svelte tooling now supports TypeScript ${tsLatest}:`,
               "",
               `- \`@sveltejs/kit@${kit.version}\`: \`typescript: "${kitTs}"\``,
               `- \`svelte-check@${check.version}\`: \`typescript: "${checkTs}"\``,
@@ -69,7 +105,9 @@ jobs:
               "2. Update `typescript` in `package.json` and verify `npm run check` & `npm run build`."
             ].join("\n");
 
-            execSync(`gh issue create --repo "${process.env.GH_REPO}" --title ${JSON.stringify(title)} --body ${JSON.stringify(body)}`, {
-              stdio: "inherit"
-            });
+            execFileSync(
+              "gh",
+              ["issue", "create", "--repo", process.env.GH_REPO, "--title", title, "--body", body],
+              { stdio: "inherit" }
+            );
           EOF
