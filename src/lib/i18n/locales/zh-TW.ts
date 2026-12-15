@@ -208,6 +208,7 @@ export const zhTW = {
     deleteBtnTitle: '刪除此自訂 LUT',
     currentlyApplied: '目前套用',
     applyCurrent: '套用至當前幀',
+    noPhotoApplyToast: '尚未載入或選取圖片，無法套用至當前幀',
     applyRollTitle: '將此色調風格指定至相卷內所有底片',
     applyRoll: '套用至全卷',
     importModalTitle: '匯入自訂 3D LUT 並建立 AI 連動',

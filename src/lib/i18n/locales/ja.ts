@@ -214,6 +214,7 @@ export const ja: DeepString<TranslationSchema> = {
     deleteBtnTitle: 'このカスタム LUT を削除',
     currentlyApplied: '適用中',
     applyCurrent: '現在のコマに適用',
+    noPhotoApplyToast: '画像が読み込まれていないか選択されていないため、適用できません',
     applyRollTitle: 'このスタイルをロール内の全写真に適用',
     applyRoll: 'ロール全体に適用',
     importModalTitle: 'カスタム 3D LUT 読み込み & AI 連動',

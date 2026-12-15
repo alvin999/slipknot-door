@@ -215,6 +215,7 @@ export const en: DeepString<TranslationSchema> = {
     deleteBtnTitle: 'Delete this custom LUT',
     currentlyApplied: 'Applied',
     applyCurrent: 'Apply to Frame',
+    noPhotoApplyToast: 'No image loaded or selected to apply this profile',
     applyRollTitle: 'Apply this color profile to all frames in the roll',
     applyRoll: 'Apply to Roll',
     importModalTitle: 'Import Custom 3D LUT & Link to AI',

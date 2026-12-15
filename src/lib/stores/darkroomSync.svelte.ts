@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import { t } from "#lib/i18n";
 import { thumbnailRenderService } from "#lib/services/thumbnailRenderService.svelte";
 import { aiPipeline } from "#lib/stores/aiPipeline.svelte";
 import { darkroomState } from "#lib/stores/darkroomState.svelte";
@@ -215,7 +216,10 @@ function createDarkroomSyncState() {
 
   function applyProfile(profileId: string) {
     const activePhoto = photoLibrary.activePhoto;
-    if (!activePhoto) return;
+    if (!activePhoto) {
+      toastStore.show(t("profiles.noPhotoApplyToast"), "warning", 3200);
+      return;
+    }
     activePhoto.appliedProfile = profileId;
     photoLibrary.photoPlates = photoLibrary.photoPlates.map((p) =>
       p.id === activePhoto.id ? { ...p, appliedProfile: profileId } : p,
